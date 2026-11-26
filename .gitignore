@@ -1,0 +1,10 @@
+node_modules
+dist
+dist-single
+*.local
+.DS_Store
+.vite
+coverage
+test-results
+playwright-report
+.scratch
