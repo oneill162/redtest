@@ -33,7 +33,10 @@ h1,
 h2,
 h3,
 h4,
-p {
+p,
+dl,
+dd,
+figure {
   margin: 0;
 }
 
@@ -69,8 +72,22 @@ samp {
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--focus-ring-offset);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* Set by src/ui/overlays/scrollLock.ts while a modal surface is open. */
+:root[data-scroll-locked] {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+:root[data-scroll-locked] body {
+  overflow: hidden;
 }
 
 ::selection {
