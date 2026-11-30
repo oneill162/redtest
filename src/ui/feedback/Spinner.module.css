@@ -1,0 +1,65 @@
+.spinner {
+  --spinner-size: var(--icon-md);
+  display: inline-flex;
+  flex: none;
+  width: var(--spinner-size);
+  height: var(--spinner-size);
+  color: inherit;
+}
+
+.sm {
+  --spinner-size: var(--icon-sm);
+}
+
+.lg {
+  --spinner-size: var(--icon-xl);
+}
+
+.svg {
+  width: 100%;
+  height: 100%;
+  animation: spin var(--dur-spin) linear infinite;
+}
+
+.track,
+.arc {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+}
+
+.track {
+  opacity: 0.2;
+}
+
+.arc {
+  stroke-dasharray: 28 100;
+  stroke-linecap: round;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* A frozen spinner looks broken: with reduced motion it pulses slowly instead of spinning. */
+@media (prefers-reduced-motion: reduce) {
+  .svg {
+    animation: fade var(--dur-pulse) ease-in-out infinite !important;
+    animation-duration: var(--dur-pulse) !important;
+    animation-iteration-count: infinite !important;
+  }
+}
+
+:global(:root[data-reduced-motion='true']) .svg {
+  animation: fade var(--dur-pulse) ease-in-out infinite !important;
+  animation-duration: var(--dur-pulse) !important;
+  animation-iteration-count: infinite !important;
+}
+
+@keyframes fade {
+  50% {
+    opacity: 0.35;
+  }
+}

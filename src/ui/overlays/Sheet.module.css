@@ -1,0 +1,246 @@
+.root {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-sheet);
+}
+
+.nonModal {
+  bottom: var(--shell-bottom-inset);
+  pointer-events: none;
+}
+
+.root[data-state='open'] {
+  animation: fadeIn var(--dur-med) var(--ease-out);
+}
+
+.root[data-state='closed'] {
+  animation: fadeOut var(--dur-med) var(--ease-in) forwards;
+}
+
+.root[data-state='closed'],
+.root[data-state='closed'] .sheet {
+  pointer-events: none;
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  background: var(--color-overlay);
+}
+
+.sheet {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-3);
+  outline: none;
+  pointer-events: auto;
+}
+
+/* ---- bottom sheet (phones) ---- */
+.bottom .sheet {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  max-height: 100%;
+  border-bottom: 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  transition: height var(--dur-med) var(--ease-out);
+  will-change: height;
+}
+
+.bottom .sheet[data-dragging] {
+  transition: none;
+}
+
+.bottom[data-state='open'] .sheet {
+  animation: slideUp var(--dur-med) var(--ease-out);
+}
+
+.bottom[data-state='closed'] .sheet {
+  animation: slideDown var(--dur-med) var(--ease-in) forwards;
+}
+
+.modal.bottom .body,
+.modal.bottom .footer {
+  padding-bottom: max(var(--space-4), env(safe-area-inset-bottom));
+}
+
+.modal.bottom .body:not(:last-child) {
+  padding-bottom: var(--space-4);
+}
+
+/* ---- side panel (tablet / desktop) ---- */
+.side .sheet {
+  top: 0;
+  bottom: 0;
+  width: min(var(--sheet-width), calc(100vw - var(--space-7)));
+}
+
+.side.right .sheet {
+  right: 0;
+  border-width: 0 0 0 var(--border-width);
+  --slide-from: 100%;
+}
+
+.side.left .sheet {
+  left: 0;
+  border-width: 0 var(--border-width) 0 0;
+  --slide-from: -100%;
+}
+
+.side[data-state='open'] .sheet {
+  animation: slideIn var(--dur-med) var(--ease-out);
+}
+
+.side[data-state='closed'] .sheet {
+  animation: slideOut var(--dur-med) var(--ease-in) forwards;
+}
+
+.size-sm {
+  --sheet-width: calc(var(--panel-width) * 0.85);
+}
+
+.size-md {
+  --sheet-width: var(--panel-width);
+}
+
+.size-lg {
+  --sheet-width: calc(var(--panel-width) * 1.5);
+}
+
+/* ---- parts ---- */
+.grab {
+  flex: none;
+}
+
+.bottom .grab {
+  cursor: grab;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.bottom .sheet[data-dragging] .grab {
+  cursor: grabbing;
+}
+
+.handle {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: var(--space-5);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: inherit;
+  touch-action: none;
+}
+
+.handle:focus-visible {
+  outline-offset: calc(var(--focus-ring-width) * -2);
+}
+
+.handleBar {
+  width: var(--sheet-handle-width);
+  height: var(--sheet-handle-height);
+  border-radius: var(--radius-full);
+  background: var(--color-border-strong);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    width var(--dur-fast) var(--ease-out);
+}
+
+.sheet[data-dragging] .handleBar {
+  width: calc(var(--sheet-handle-width) * 1.4);
+  background: var(--color-primary);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch-target);
+  padding: 0 var(--space-2) var(--space-2) var(--space-4);
+}
+
+.side .header {
+  padding-top: var(--space-3);
+}
+
+.titles {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.title {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.description {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: var(--space-2) var(--space-4) var(--space-4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+.footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0.6;
+  }
+}
+
+@keyframes fadeOut {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes slideUp {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes slideDown {
+  to {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes slideIn {
+  from {
+    transform: translateX(var(--slide-from));
+  }
+}
+
+@keyframes slideOut {
+  to {
+    transform: translateX(var(--slide-from));
+  }
+}

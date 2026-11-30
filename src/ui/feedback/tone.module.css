@@ -1,0 +1,36 @@
+/* Maps a tone to the three colours components need. Compose with `composes: tone from './tone.module.css'`-free usage: add the class. */
+.neutral {
+  --tone: var(--color-text-muted);
+  --tone-soft: var(--color-neutral-soft);
+  --tone-contrast: var(--color-bg);
+}
+
+.primary {
+  --tone: var(--color-primary);
+  --tone-soft: var(--color-primary-soft);
+  --tone-contrast: var(--color-primary-contrast);
+}
+
+.success {
+  --tone: var(--color-success);
+  --tone-soft: var(--color-success-soft);
+  --tone-contrast: var(--color-success-contrast);
+}
+
+.warning {
+  --tone: var(--color-warning);
+  --tone-soft: var(--color-warning-soft);
+  --tone-contrast: var(--color-warning-contrast);
+}
+
+.danger {
+  --tone: var(--color-danger);
+  --tone-soft: var(--color-danger-soft);
+  --tone-contrast: var(--color-danger-contrast);
+}
+
+.info {
+  --tone: var(--color-info);
+  --tone-soft: var(--color-info-soft);
+  --tone-contrast: var(--color-info-contrast);
+}

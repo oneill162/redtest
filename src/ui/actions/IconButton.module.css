@@ -1,0 +1,92 @@
+.button {
+  --button-size: var(--control-md);
+  --button-bg: transparent;
+  --button-bg-hover: var(--color-neutral-soft);
+  --button-fg: var(--color-text-muted);
+  --button-border: transparent;
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--button-size);
+  height: var(--button-size);
+  padding: 0;
+  border: var(--border-width) solid var(--button-border);
+  border-radius: var(--radius-md);
+  background: var(--button-bg);
+  color: var(--button-fg);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .button:hover:not(:disabled, [aria-disabled='true']) {
+    background: var(--button-bg-hover);
+    color: var(--color-text);
+  }
+}
+
+.button:active:not(:disabled, [aria-disabled='true']) {
+  background: var(--button-bg-hover);
+  transform: scale(0.94);
+}
+
+.button:disabled,
+.button[aria-disabled='true'] {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+
+.secondary {
+  --button-bg: var(--color-surface-2);
+  --button-bg-hover: var(--color-surface-3);
+  --button-fg: var(--color-text);
+  --button-border: var(--color-border-strong);
+}
+
+.primary {
+  --button-bg: var(--color-primary);
+  --button-bg-hover: var(--color-primary-hover);
+  --button-fg: var(--color-primary-contrast);
+}
+
+.primary:hover:not(:disabled) {
+  color: var(--color-primary-contrast);
+}
+
+.danger {
+  --button-fg: var(--color-danger);
+  --button-bg-hover: var(--color-danger-soft);
+}
+
+.danger:hover:not(:disabled) {
+  color: var(--color-danger);
+}
+
+.pressed {
+  --button-bg: var(--color-primary-soft);
+  --button-fg: var(--color-primary);
+  --button-border: var(--color-primary);
+}
+
+.sm {
+  --button-size: var(--control-sm);
+  border-radius: var(--radius-sm);
+}
+
+.sm::after {
+  content: '';
+  position: absolute;
+  inset: calc((var(--control-sm) - var(--touch-target)) / 2);
+}
+
+.lg {
+  --button-size: var(--control-lg);
+}

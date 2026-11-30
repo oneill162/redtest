@@ -1,0 +1,451 @@
+/*
+ * Terminal styles. Tokens only (src/styles/tokens.css). The local --term-* aliases below are the
+ * single place the visual-design pass needs to touch to restyle the terminal.
+ */
+.root {
+  --term-bg: var(--color-term-bg);
+  --term-fg: var(--color-term-text);
+  --term-dim: var(--color-term-dim);
+  --term-error: var(--color-danger);
+  --term-warn: var(--color-warning);
+  --term-success: var(--color-success);
+  --term-info: var(--color-info);
+  --term-accent: var(--color-primary);
+  --term-font-size: var(--text-sm);
+  --term-leading: var(--leading-tight);
+  /* Set from JS (visualViewport): height of the terminal covered by the on-screen keyboard. */
+  --term-kb-inset: 0px;
+
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: calc(var(--touch-target) * 4);
+  overflow: hidden;
+  background: var(--term-bg);
+  color: var(--term-fg);
+  font-family: var(--font-mono);
+  font-size: var(--term-font-size);
+  line-height: var(--term-leading);
+  font-variant-ligatures: none;
+  text-align: left;
+  outline: none;
+}
+
+/* The terminal background is dark in both themes: lift the state colours towards the text colour. */
+@supports (color: color-mix(in srgb, red, blue)) {
+  .root {
+    --term-error: color-mix(in srgb, var(--color-danger) 75%, var(--color-term-text));
+    --term-warn: color-mix(in srgb, var(--color-warning) 75%, var(--color-term-text));
+    --term-success: color-mix(in srgb, var(--color-success) 75%, var(--color-term-text));
+    --term-info: color-mix(in srgb, var(--color-info) 75%, var(--color-term-text));
+  }
+}
+
+.root:focus-within {
+  outline: 1px solid var(--color-border-strong);
+  outline-offset: -1px;
+}
+
+/* Everything visible lives here so it can be lifted above the on-screen keyboard as one block. */
+.frame {
+  position: absolute;
+  inset: 0 0 var(--term-kb-inset) 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.screenWrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+
+.screen {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong) transparent;
+  -webkit-overflow-scrolling: touch;
+  padding: var(--space-2) var(--space-3);
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+.line,
+.prefix {
+  /* Wrap exactly like a terminal: at the column, spaces included. */
+  white-space: pre-wrap;
+  white-space: break-spaces;
+  overflow-wrap: anywhere;
+  line-break: anywhere;
+  tab-size: 8;
+}
+
+.seg[data-style='dim'] {
+  color: var(--term-dim);
+}
+
+.seg[data-style='bold'] {
+  font-weight: 700;
+}
+
+.seg[data-style='error'] {
+  color: var(--term-error);
+}
+
+.seg[data-style='warn'] {
+  color: var(--term-warn);
+}
+
+.seg[data-style='success'] {
+  color: var(--term-success);
+}
+
+.seg[data-style='info'] {
+  color: var(--term-info);
+}
+
+/* ── input line ─────────────────────────────────────────────────────────── */
+
+.inputRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  margin: 0;
+  padding: 0;
+}
+
+.prefix {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Grows with what is typed: when the command no longer fits beside the prompt it takes its own full row. */
+.inputWrap {
+  position: relative;
+  display: flex;
+  flex: 1 1 var(--term-input-basis, 8ch);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.input {
+  flex: 1 1 auto;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  caret-color: var(--term-fg);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.input:focus,
+.input:focus-visible {
+  outline: none;
+}
+
+.input::selection {
+  background: var(--color-primary-soft);
+}
+
+/*
+ * iOS zooms the page when an input with a font smaller than 16px gets focus. On iOS the input is
+ * therefore laid out at --term-input-font (16px) and scaled back down to the terminal font, inside
+ * a box that has exactly the size of one terminal line (values set from JS after measuring).
+ */
+.root[data-scaled-input] .inputRow {
+  align-items: flex-start;
+}
+
+.root[data-scaled-input] .inputWrap {
+  display: block;
+  height: var(--term-line-h);
+  overflow: hidden;
+}
+
+.root[data-scaled-input] .input {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(100% / var(--term-input-scale));
+  height: calc(var(--term-line-h) / var(--term-input-scale));
+  font-size: var(--term-input-font);
+  line-height: calc(var(--term-line-h) / var(--term-input-scale));
+  transform: scale(var(--term-input-scale));
+  transform-origin: 0 0;
+}
+
+.masked {
+  -webkit-text-security: disc;
+}
+
+@supports not (-webkit-text-security: disc) {
+  /* No way to draw bullets: do what real terminals do and show nothing. */
+  .masked {
+    color: transparent;
+  }
+}
+
+/* ── "ir al final" ──────────────────────────────────────────────────────── */
+
+.jump {
+  position: absolute;
+  right: var(--space-4);
+  bottom: var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--touch-target);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  box-shadow: var(--shadow-2);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
+  touch-action: manipulation;
+  animation: rise var(--dur-med) var(--ease-out);
+}
+
+.jump svg {
+  width: 1em;
+  height: 1em;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-2));
+  }
+}
+
+/* ── helper keys ────────────────────────────────────────────────────────── */
+
+.keys {
+  flex: none;
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-border);
+  touch-action: pan-x;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.keys::-webkit-scrollbar {
+  display: none;
+}
+
+.key {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--touch-target);
+  height: var(--touch-target);
+  margin: 0;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  line-height: var(--leading-tight);
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+
+.key svg {
+  width: 1.125em;
+  height: 1.125em;
+}
+
+.keyWide {
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+}
+
+@media (hover: hover) {
+  .key:hover {
+    background: var(--color-surface-3);
+  }
+}
+
+.key:active {
+  background: var(--color-surface-3);
+  border-color: var(--color-border-strong);
+  transform: scale(0.94);
+}
+
+.keySeparator {
+  flex: none;
+  align-self: stretch;
+  width: 1px;
+  margin: var(--space-1) var(--space-1);
+  background: var(--color-border);
+}
+
+/* ── editor overlay ─────────────────────────────────────────────────────── */
+
+.editor {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--term-bg);
+  color: var(--term-fg);
+  animation: rise var(--dur-med) var(--ease-out);
+}
+
+.editorBar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+}
+
+.editorTitle {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editorBadge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--color-warning-soft);
+  color: var(--color-text);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.editorBadge svg {
+  width: 1em;
+  height: 1em;
+}
+
+.editorButton {
+  flex: none;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
+  margin: 0;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  touch-action: manipulation;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.editorPrimary {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  font-weight: 700;
+}
+
+@media (hover: hover) {
+  .editorButton:hover {
+    background: var(--color-surface-3);
+  }
+
+  .editorPrimary:hover {
+    background: var(--color-primary-hover);
+  }
+}
+
+.editorText {
+  flex: 1 1 auto;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: var(--space-3);
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--term-fg);
+  caret-color: var(--term-fg);
+  font-family: var(--font-mono);
+  /* Never below 16px: comfortable to edit and iOS does not zoom the page on focus. */
+  font-size: max(var(--term-font-size), var(--text-md));
+  line-height: var(--leading-normal);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.editorText:focus,
+.editorText:focus-visible {
+  outline: none;
+}
+
+/* ── measuring probe ────────────────────────────────────────────────────── */
+
+.probe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-block;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: pre;
+}

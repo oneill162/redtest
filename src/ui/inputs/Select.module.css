@@ -1,0 +1,26 @@
+.wrap {
+  position: relative;
+}
+
+.select {
+  padding-inline-end: var(--space-6);
+  appearance: none;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+
+.select option {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.placeholder {
+  color: var(--color-text-faint);
+}
+
+.chevron {
+  position: absolute;
+  inset-inline-end: var(--space-3);
+  color: var(--color-text-muted);
+  pointer-events: none;
+}

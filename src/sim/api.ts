@@ -9,6 +9,10 @@
  * (i.e. during or right after an `advance()` call) — never from real timers.
  *
  * Owner: src/sim/core (kernel implements `createSimulator`). Do not edit from other modules.
+ *
+ * Members marked "(kernel)" were added by the kernel implementation on top of the original scaffold.
+ * Error strings returned by this API are stable machine codes in English ('port-in-use', 'unknown-host'…);
+ * the UI translates them.
  */
 import type {
   CableType,
@@ -19,6 +23,8 @@ import type {
   Link,
   LinkFault,
   LinkId,
+  LinkStatus,
+  LogEntry,
   NetworkSnapshot,
   NetworkState,
   PortRef,
@@ -68,7 +74,9 @@ export type DropReason =
   | 'device-off'
   | 'cable-fault'
   | 'storm-control'
-  | 'nat-failed';
+  | 'nat-failed'
+  /** (kernel) Frame lost to a late collision on a link whose ends disagree on duplex. */
+  | 'duplex-mismatch';
 
 export type SimEvent =
   | { type: 'frame-tx'; time: number; linkId: LinkId; from: PortRef; to: PortRef; durationMs: number; frame: FrameSummary }
@@ -90,6 +98,11 @@ export interface PingOptions {
   sizeBytes?: number;
   /** Source interface or address to use. */
   source?: string;
+  /**
+   * (kernel) IOS style: send the next probe as soon as the previous one finished (reply, error or timeout)
+   * instead of every `intervalMs`. When true, `intervalMs` defaults to 0 and is an extra pause between probes.
+   */
+  sequential?: boolean;
   /** Called as each probe finishes (reply, timeout or ICMP error). */
   onProbe?: (probe: PingProbe) => void;
 }
@@ -111,6 +124,8 @@ export interface PingResult {
   probes: PingProbe[];
   /** Why it could not even start: 'unknown-host', 'no-address', 'device-off'… */
   error?: string;
+  /** (kernel) traceId shared by every frame this ping caused (requests, replies, ARP, ICMP errors). */
+  traceId?: number;
 }
 
 export interface TracerouteHop {
@@ -118,6 +133,20 @@ export interface TracerouteHop {
   address?: string; // undefined ⇒ "* * *"
   rttMs?: number;
   reached: boolean;
+  /** (kernel) Set when the hop answered with an ICMP unreachable; the trace stops there (!H, !N, !X in real tools). */
+  error?: 'host-unreachable' | 'net-unreachable' | 'admin-prohibited';
+}
+
+/** (kernel) Options of `Simulator.traceroute`. */
+export interface TracerouteOptions {
+  maxHops?: number; // default 30
+  /** Time to wait for each hop before printing "*". Default 1000. */
+  timeoutMs?: number;
+  /** Source interface or address to use. */
+  source?: string;
+  onHop?: (hop: TracerouteHop) => void;
+  /** Called when the trace cannot start: 'unknown-host', 'no-route', 'device-off'. The task then resolves with []. */
+  onError?: (error: string) => void;
 }
 
 export interface TcpProbeResult {
@@ -125,6 +154,18 @@ export interface TcpProbeResult {
   address?: string;
   banner?: string;
   rttMs?: number;
+  /** (kernel) Device that accepted the connection (after NAT, if any). Shells use it to open the remote session. */
+  deviceId?: DeviceId;
+  /** (kernel) traceId shared by every frame of this connection. */
+  traceId?: number;
+}
+
+/** (kernel) A port the device is listening on (`ss -tuln`, `show control-plane host open-ports`). */
+export interface ListeningPort {
+  protocol: 'tcp' | 'udp';
+  port: number;
+  /** Service name: 'ssh', 'telnet', 'http', a `tcpListeners[].name`, or the id of the module that opened it. */
+  name: string;
 }
 
 export interface HttpResult {
@@ -133,9 +174,16 @@ export interface HttpResult {
   body?: string;
   address?: string;
   rttMs?: number;
+  /** (kernel) Device that served the request. */
+  deviceId?: DeviceId;
+  /** (kernel) traceId shared by every frame of this exchange. */
+  traceId?: number;
 }
 
-/** A cancellable operation tied to the virtual clock. */
+/**
+ * A cancellable operation tied to the virtual clock.
+ * `cancel()` stops it and RESOLVES the promise with whatever was gathered so far (it never rejects).
+ */
 export interface SimTask<T> {
   promise: Promise<T>;
   cancel(): void;
@@ -172,6 +220,8 @@ export interface Simulator {
   findDevice(nameOrId: string): Device | undefined;
   /** The link plugged into a port, if any, and the port at the other end. */
   getLinkAt(ref: PortRef): { link: Link; peer: PortRef } | undefined;
+  /** (kernel) Layer-1 status of a cable: up/down, why it is down, negotiated speed and duplex. */
+  linkStatus(linkId: LinkId): LinkStatus | undefined;
 
   // ── configuration
   /**
@@ -184,8 +234,12 @@ export interface Simulator {
   /** IOS `erase startup-config`. */
   eraseStartupConfig(id: DeviceId): void;
   setOptions(options: Partial<SimOptions>): void;
-  /** Clear dynamic tables: 'mac' | 'arp' | 'nat' | 'dhcp' | 'counters'. */
-  clearTable(id: DeviceId, table: 'mac' | 'arp' | 'nat' | 'dhcp' | 'counters'): void;
+  /** Clear dynamic tables: 'mac' | 'arp' | 'nat' | 'dhcp' | 'counters' | 'logs' (kernel). */
+  clearTable(id: DeviceId, table: 'mac' | 'arp' | 'nat' | 'dhcp' | 'counters' | 'logs'): void;
+  /** (kernel) Append a syslog line to the device log (shells use it for %SYS-5-CONFIG_I and friends). */
+  log(id: DeviceId, entry: Omit<LogEntry, 'time'>): void;
+  /** (kernel) TCP/UDP ports the device is listening on right now. */
+  listeningPorts(id: DeviceId): ListeningPort[];
 
   // ── virtual clock
   /** Process every event scheduled within the next `ms` of virtual time. */
@@ -197,10 +251,10 @@ export interface Simulator {
 
   // ── traffic (all start at `now`; results arrive as the clock advances)
   ping(from: DeviceId, target: string, opts?: PingOptions): SimTask<PingResult>;
-  traceroute(from: DeviceId, target: string, opts?: { maxHops?: number; onHop?: (hop: TracerouteHop) => void }): SimTask<TracerouteHop[]>;
-  /** TCP connect test (nc -zv / telnet host port). */
-  tcpProbe(from: DeviceId, target: string, port: number, opts?: { timeoutMs?: number }): SimTask<TcpProbeResult>;
-  httpGet(from: DeviceId, target: string, opts?: { port?: number; path?: string; timeoutMs?: number }): SimTask<HttpResult>;
+  traceroute(from: DeviceId, target: string, opts?: TracerouteOptions): SimTask<TracerouteHop[]>;
+  /** TCP connect test (nc -zv / telnet host port). `source` (kernel): interface or address to connect from. */
+  tcpProbe(from: DeviceId, target: string, port: number, opts?: { timeoutMs?: number; source?: string }): SimTask<TcpProbeResult>;
+  httpGet(from: DeviceId, target: string, opts?: { port?: number; path?: string; timeoutMs?: number; source?: string }): SimTask<HttpResult>;
   /** Name resolution as the device would do it: hosts table, then configured name servers. */
   resolveName(from: DeviceId, name: string): SimTask<{ address?: string; server?: string; error?: string }>;
   /** Ask the DHCP client on an interface to (re)acquire a lease. */

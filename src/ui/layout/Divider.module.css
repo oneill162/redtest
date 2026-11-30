@@ -1,0 +1,37 @@
+.divider {
+  flex: none;
+  background: var(--color-border);
+}
+
+.horizontal {
+  width: 100%;
+  height: var(--border-width);
+}
+
+.vertical {
+  align-self: stretch;
+  width: var(--border-width);
+  min-height: var(--space-4);
+}
+
+.labelled {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--color-text-faint);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+
+.labelled::before,
+.labelled::after {
+  content: '';
+  flex: 1;
+  height: var(--border-width);
+  background: var(--color-border);
+}
+
+.label {
+  flex: none;
+}

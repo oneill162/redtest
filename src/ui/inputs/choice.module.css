@@ -1,0 +1,205 @@
+/* Shared by Checkbox, Switch and RadioGroup: a label row that is one big touch target. */
+.row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-height: var(--touch-target);
+  padding-block: calc((var(--touch-target) - var(--check-size)) / 2);
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.reverse {
+  flex-direction: row-reverse;
+  justify-content: space-between;
+}
+
+.disabled {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+
+.control {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+}
+
+/*
+ * The real input stays in the accessibility tree, invisible, over the drawn box (grown to a full
+ * touch target). The rest of the row is clickable through the <label>, so links or <Term>s in the
+ * text keep working.
+ */
+.native {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, var(--touch-target));
+  height: var(--touch-target);
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+  transform: translate(-50%, -50%);
+}
+
+.box {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--check-size);
+  height: var(--check-size);
+  border: var(--border-width-strong) solid var(--color-border-strong);
+  background: var(--color-bg);
+  color: var(--color-primary-contrast);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+
+.check {
+  border-radius: var(--radius-xs);
+}
+
+.radio {
+  border-radius: var(--radius-full);
+}
+
+.invalid {
+  border-color: var(--color-danger);
+}
+
+.mark {
+  transform: scale(0);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.dot {
+  width: 50%;
+  height: 50%;
+  border-radius: var(--radius-full);
+  background: var(--color-primary-contrast);
+  transform: scale(0);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.native:checked + .box,
+.native:indeterminate + .check {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+}
+
+.native:checked + .box .mark,
+.native:indeterminate + .check .mark,
+.native:checked + .box .dot {
+  transform: scale(1);
+}
+
+.native:focus-visible + .box,
+.native:focus-visible + .track {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-half);
+  min-width: 0;
+  padding-top: calc((var(--check-size) - 1em * var(--leading-normal)) / 2);
+}
+
+.label {
+  overflow-wrap: anywhere;
+}
+
+.description {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+/* ---- switch ---- */
+.track {
+  position: relative;
+  flex: none;
+  width: var(--switch-width);
+  height: var(--switch-height);
+  margin-block: calc((var(--check-size) - var(--switch-height)) / 2);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-3);
+  transition:
+    background-color var(--dur-med) var(--ease-out),
+    border-color var(--dur-med) var(--ease-out);
+}
+
+.thumb {
+  position: absolute;
+  top: 50%;
+  left: var(--space-half);
+  width: calc(var(--switch-height) - var(--space-2));
+  height: calc(var(--switch-height) - var(--space-2));
+  border-radius: var(--radius-full);
+  background: var(--color-text-muted);
+  transform: translateY(-50%);
+  transition:
+    transform var(--dur-med) var(--ease-out),
+    background-color var(--dur-med) var(--ease-out);
+}
+
+.native:checked + .track {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+}
+
+.native:checked + .track .thumb {
+  background: var(--color-primary-contrast);
+  transform: translate(calc(var(--switch-width) - var(--switch-height)), -50%);
+}
+
+/* ---- radio group ---- */
+.group {
+  display: flex;
+  min-width: 0;
+}
+
+.vertical {
+  flex-direction: column;
+}
+
+.horizontal {
+  flex-flow: row wrap;
+  column-gap: var(--space-5);
+}
+
+.card {
+  padding-inline: var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+
+.vertical > .card + .card {
+  margin-top: var(--space-2);
+}
+
+.horizontal > .card {
+  flex: 1 1 var(--grid-min-xs);
+  margin-bottom: var(--space-2);
+}
+
+.card.checked {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+@media (hover: hover) {
+  .card:hover:not(.disabled, .checked) {
+    border-color: var(--color-border-strong);
+  }
+}

@@ -1,0 +1,106 @@
+/* Shared look of text-like controls (TextInput, NumberInput, TextArea, Select, SearchInput). */
+.control {
+  --control-height: var(--control-md);
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-height);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-text);
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.control:focus-within {
+  border-color: var(--color-focus);
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--color-primary-soft);
+}
+
+@media (hover: hover) {
+  .control:hover:not(:focus-within, .disabled) {
+    border-color: var(--color-text-faint);
+  }
+}
+
+.sm {
+  --control-height: var(--control-sm);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}
+
+.lg {
+  --control-height: var(--control-lg);
+  font-size: var(--text-lg);
+}
+
+.invalid {
+  border-color: var(--color-danger);
+}
+
+.invalid:focus-within {
+  border-color: var(--color-danger);
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--color-danger-soft);
+}
+
+.disabled {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+
+.native {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: calc(var(--control-height) - var(--border-width) * 2);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  /* 16px minimum: smaller text makes iOS zoom the page when the field gets focus. */
+  font-size: max(1rem, 1em);
+  outline: none;
+}
+
+.native::placeholder {
+  color: var(--color-text-faint);
+  opacity: 1;
+}
+
+.native:disabled {
+  cursor: not-allowed;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-ligatures: none;
+}
+
+.adornment {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.leading {
+  padding-inline-start: var(--space-3);
+}
+
+.trailing {
+  padding-inline-end: var(--space-3);
+}
+
+.leading + .native {
+  padding-inline-start: var(--space-2);
+}
+
+.native:has(+ .trailing) {
+  padding-inline-end: var(--space-2);
+}

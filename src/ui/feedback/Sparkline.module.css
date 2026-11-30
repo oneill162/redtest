@@ -1,0 +1,29 @@
+.sparkline {
+  display: block;
+  flex: none;
+  overflow: visible;
+}
+
+.fluid {
+  width: 100%;
+}
+
+.line {
+  fill: none;
+  stroke: var(--tone);
+  stroke-width: var(--stroke-chart);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.area {
+  fill: var(--tone-soft);
+  stroke: none;
+}
+
+.last {
+  fill: var(--tone);
+  stroke: var(--color-surface);
+  stroke-width: var(--stroke-chart);
+}

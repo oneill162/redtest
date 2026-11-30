@@ -1,0 +1,115 @@
+.tabs {
+  --tab-height: var(--control-md);
+  display: flex;
+  gap: var(--space-1);
+  min-width: 0;
+  border-bottom: var(--border-width) solid var(--color-border);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.sm {
+  --tab-height: var(--control-sm);
+  font-size: var(--text-sm);
+}
+
+.tab {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: var(--touch-target);
+  min-height: var(--tab-height);
+  padding: 0 var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+/* Selection indicator: grows from the centre so the eye follows the change. */
+.tab::after {
+  content: '';
+  position: absolute;
+  right: var(--space-2);
+  bottom: 0;
+  left: var(--space-2);
+  height: var(--border-width-strong);
+  border-radius: var(--radius-full) var(--radius-full) 0 0;
+  background: var(--color-primary);
+  transform: scaleX(0);
+  transition: transform var(--dur-med) var(--ease-out);
+}
+
+.selected {
+  color: var(--color-text);
+}
+
+.selected::after {
+  transform: scaleX(1);
+}
+
+@media (hover: hover) {
+  .tab:hover:not(:disabled) {
+    color: var(--color-text);
+  }
+}
+
+.tab:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+
+.tab:focus-visible {
+  outline-offset: calc(var(--focus-ring-width) * -1);
+  border-radius: var(--radius-sm);
+}
+
+.fullWidth .tab {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.fullWidth .label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--icon-md);
+  height: var(--icon-md);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--color-neutral-soft);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.selected .badge {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.panel {
+  min-width: 0;
+}
+
+.panel:focus-visible {
+  outline-offset: var(--focus-ring-offset);
+  border-radius: var(--radius-sm);
+}

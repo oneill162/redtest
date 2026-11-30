@@ -8,6 +8,8 @@
  *  - UI and shells treat state as READ-ONLY and mutate only through the `Simulator` API (see api.ts).
  *
  * Owner: src/sim/core (kernel). Other modules may request additions but must not edit this file.
+ *
+ * Fields marked "(kernel)" were added by the kernel implementation on top of the original scaffold.
  */
 
 // ───────────────────────── identifiers ─────────────────────────
@@ -105,6 +107,13 @@ export interface StaticRoute {
 export interface VlanConfig {
   id: number;
   name: string;
+}
+
+/** (kernel) `mac address-table static <mac> vlan <id> interface <port>`. */
+export interface StaticMacConfig {
+  vlan: number;
+  mac: string;
+  port: string;
 }
 
 export interface StpConfig {
@@ -266,6 +275,8 @@ export interface DeviceConfig {
   /** Static name → address entries (/etc/hosts, `ip host`). */
   hosts: { name: string; address: string }[];
   vlans: VlanConfig[];
+  /** (kernel) Static MAC address-table entries (switches). */
+  staticMacs?: StaticMacConfig[];
   stp: StpConfig;
   ospf?: OspfConfig;
   acls: AclConfig[];
@@ -281,6 +292,18 @@ export interface DeviceConfig {
 // ───────────────────────── runtime (operational) state ─────────────────────────
 export type StpPortRole = 'root' | 'designated' | 'alternate' | 'disabled';
 export type StpPortState = 'forwarding' | 'blocking' | 'listening' | 'learning' | 'disabled';
+
+/** Spanning-tree view of one port in one VLAN. */
+export interface StpPortVlanState {
+  role: StpPortRole;
+  state: StpPortState;
+  /** (kernel) Path cost of the port (from negotiated speed or `spanning-tree cost`). */
+  cost?: number;
+  /** (kernel) Port identifier "priority.number", e.g. "128.3". */
+  portId?: string;
+  /** (kernel) Virtual time of the next listening→learning→forwarding transition, if one is pending. */
+  nextAt?: number;
+}
 
 export interface PortCounters {
   rxFrames: number;
@@ -303,8 +326,17 @@ export interface PortRuntime {
   negotiatedSpeedMbps?: number;
   negotiatedDuplex?: 'full' | 'half';
   duplexMismatch?: boolean;
-  /** Per-VLAN spanning-tree role/state (switch ports only). */
-  stp?: Record<number, { role: StpPortRole; state: StpPortState }>;
+  /**
+   * Per-VLAN spanning-tree role/state (switch ports only). Present only while the port is up, carries the VLAN
+   * and the switch runs STP; a port without an entry forwards (STP disabled) or is down.
+   */
+  stp?: Record<number, StpPortVlanState>;
+  /** (kernel) Port security: addresses learned dynamically (not sticky; sticky ones live in config). */
+  secureMacs?: string[];
+  /** (kernel) Port security: violation counter (`show port-security`). */
+  securityViolations?: number;
+  /** (kernel) Why the cable plugged into this port has no carrier (undefined when up or when nothing is plugged). */
+  downReason?: LinkDownReason;
   counters: PortCounters;
   /** Virtual timestamps (ms) of the last frame, used by the UI to blink LEDs. */
   lastTxAt: number;
@@ -387,15 +419,51 @@ export interface LogEntry {
   message: string;
 }
 
+/** (kernel) Spanning-tree view of one bridge in one VLAN. */
+export interface StpBridgeVlanState {
+  /** "priority.mac", e.g. "32769.02:ab:00:00:01:00" (priority already includes the VLAN id as extended system id). */
+  bridgeId: string;
+  rootId: string;
+  rootCost: number;
+  rootPort?: string;
+  /** (kernel) Same information, already split for `show spanning-tree`. */
+  bridgePriority?: number;
+  bridgeMac?: string;
+  rootPriority?: number;
+  rootMac?: string;
+}
+
+/**
+ * (kernel) Operational state of ONE interface of `config.interfaces` (physical, SVI, subinterface or loopback).
+ * This is what `show ip interface brief` / `ip addr` should read.
+ */
+export interface InterfaceRuntime {
+  name: string;
+  kind: InterfaceConfig['kind'];
+  /** MAC used by the interface when it sends frames (absent on loopbacks). */
+  mac?: string;
+  /** True when the interface is shutdown (or its parent is) or the port is err-disabled. */
+  adminDown: boolean;
+  /** "Status" column: carrier for physical ports and subinterfaces, always true for enabled SVIs/loopbacks. */
+  linkUp: boolean;
+  /** "Protocol" column. Only up/up interfaces own connected routes and answer to their address. */
+  protocolUp: boolean;
+  /** Address in effect right now (static, or learned by the DHCP client). */
+  ipv4?: Ipv4Config;
+  ipv4Source?: 'static' | 'dhcp';
+}
+
 export interface DeviceRuntime {
   booted: boolean;
   bootedAt: number;
   ports: Record<string, PortRuntime>;
+  /** (kernel) Operational state of every configured interface, keyed by canonical name. */
+  interfaces: Record<string, InterfaceRuntime>;
   macTable: MacTableEntry[];
   arpTable: ArpEntry[];
   routes: RouteEntry[];
   /** Per-VLAN bridge view of spanning tree. */
-  stp: Record<number, { bridgeId: string; rootId: string; rootCost: number; rootPort?: string }>;
+  stp: Record<number, StpBridgeVlanState>;
   ospfRouterId?: string;
   ospfNeighbors: OspfNeighbor[];
   dhcpLeases: DhcpLease[];
@@ -404,6 +472,10 @@ export interface DeviceRuntime {
   /** acl name → seq → matches */
   aclHits: Record<string, Record<number, number>>;
   logs: LogEntry[];
+  /** (kernel) Routes offered by kernel modules (OSPF, DHCP…), keyed by owner. The kernel merges them into `routes`. */
+  injectedRoutes: Record<string, RouteEntry[]>;
+  /** (kernel) Per-module private runtime state (JSON-serializable), keyed by module id. Survives serialize/fork. */
+  modules: Record<string, unknown>;
 }
 
 // ───────────────────────── topology ─────────────────────────
@@ -431,11 +503,79 @@ export interface Link {
   fault?: LinkFault;
 }
 
+/** (kernel) Why a cable has no carrier. */
+export type LinkDownReason =
+  | 'device-off'
+  | 'admin-down'
+  | 'err-disabled'
+  /** Cable does not match the media of a port (e.g. console cable plugged into an Ethernet port). */
+  | 'cable-media'
+  /** strictCabling: straight-through where a crossover is needed, or the other way round. */
+  | 'cable-type'
+  | 'speed-mismatch'
+  /** Fault 'cut'. */
+  | 'cable-cut'
+  /** Fault 'intermittent', currently in its "down" phase. */
+  | 'flapping';
+
+/** (kernel) Physical status of a link as computed by layer 1 (see `Simulator.linkStatus`). */
+export interface LinkStatus {
+  up: boolean;
+  reason?: LinkDownReason;
+  speedMbps?: number;
+  duplexA?: 'full' | 'half';
+  duplexB?: 'full' | 'half';
+  duplexMismatch?: boolean;
+  /** True while frames are being lost on this link (fault 'degraded' or duplex mismatch). */
+  lossy?: boolean;
+}
+
 export interface SimOptions {
   /** When true, wrong copper cable type (straight vs crossover) keeps the link down (no auto-MDIX). */
   strictCabling: boolean;
   /** One-way link latency in virtual ms (also the base duration of packet animations). */
   linkDelayMs: number;
+  /** (kernel) Classic STP (pvst): duration of EACH of the listening and learning phases. Real gear: 15000. Default 2000. */
+  stpForwardDelayMs: number;
+  /** (kernel) rapid-pvst: total time a port needs to reach forwarding. Default 50. */
+  stpRapidDelayMs: number;
+  /** (kernel) MAC address-table aging time. Default 300000 (300 s). */
+  macAgingMs: number;
+  /** (kernel) ARP cache timeout. Default 14400000 (4 h, the IOS default). */
+  arpTimeoutMs: number;
+  /** (kernel) Fault 'intermittent': length of one up+down cycle; the link is down during the last 30 % of it. Default 10000. */
+  intermittentPeriodMs: number;
+  /** (kernel) Containment of bridging loops: how many switches one frame may cross before it is discarded. Default 32. */
+  stormHopBudget: number;
+}
+
+/** (kernel) A timer owned by a kernel module. Stored in state so it survives serialize/load/fork. */
+export interface ModuleTimerRecord {
+  deviceId: DeviceId;
+  module: string;
+  name: string;
+  /** Virtual time of the next expiry. */
+  at: number;
+  periodMs?: number;
+  payload?: unknown;
+  /** False ⇒ counts as user traffic for `hasPendingTraffic()`. Default true (control-plane chatter). */
+  background: boolean;
+}
+
+/** (kernel) Bookkeeping the engine needs across save/load. Opaque to everyone but the kernel. */
+export interface EngineState {
+  nextFrameId: number;
+  nextTraceId: number;
+  nextIpId: number;
+  nextLinkSeq: number;
+  nextDeviceSeq: number;
+  nextMacIndex: number;
+  /** Per-link frame counter that drives deterministic loss on faulty links. */
+  linkFrames: Record<LinkId, number>;
+  /** Last time a CDP-style warning (native VLAN / duplex mismatch) was logged for a link. */
+  cdpWarnedAt: Record<LinkId, number>;
+  /** Module timers keyed by "device|module|name". */
+  timers: Record<string, ModuleTimerRecord>;
 }
 
 export interface NetworkState {
@@ -444,6 +584,8 @@ export interface NetworkState {
   options: SimOptions;
   /** Virtual clock in ms. */
   time: number;
+  /** (kernel) Engine bookkeeping; absent in hand-written snapshots (the kernel recreates it). */
+  engine?: EngineState;
 }
 
 /** Saved lab/sandbox file. */

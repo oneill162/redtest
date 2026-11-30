@@ -1,0 +1,7 @@
+.textTrigger {
+  border-radius: var(--radius-xs);
+  text-decoration: underline dotted;
+  text-decoration-thickness: from-font;
+  text-underline-offset: 0.2em;
+  cursor: help;
+}

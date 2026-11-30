@@ -1,0 +1,15 @@
+.wrap {
+  align-items: stretch;
+}
+
+.textarea {
+  display: block;
+  padding: var(--space-2) var(--space-3);
+  line-height: var(--leading-normal);
+  resize: vertical;
+}
+
+.autoGrow {
+  resize: none;
+  overflow-y: auto;
+}

@@ -1,0 +1,113 @@
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.label {
+  min-width: 0;
+  color: var(--color-text);
+}
+
+.value {
+  flex: none;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.level {
+  color: var(--tone);
+  font-weight: var(--weight-semibold);
+}
+
+.track {
+  --bar: var(--bar-md);
+  width: 100%;
+  height: var(--bar);
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-3);
+}
+
+.sm {
+  --bar: var(--bar-sm);
+}
+
+.lg {
+  --bar: var(--bar-lg);
+}
+
+.fill {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--tone);
+  transform: scaleX(var(--progress));
+  transform-origin: left center;
+  transition:
+    transform var(--dur-slow) var(--ease-out),
+    background-color var(--dur-med) var(--ease-out);
+}
+
+.indeterminate {
+  width: 40%;
+  transform: none;
+  animation: slide var(--dur-shimmer) var(--ease-in-out) infinite;
+}
+
+@keyframes slide {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(250%);
+  }
+}
+
+/* ---- ring ---- */
+.ring {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+}
+
+.ringSvg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.ringTrack,
+.ringFill {
+  fill: none;
+}
+
+.ringTrack {
+  stroke: var(--color-surface-3);
+}
+
+.ringFill {
+  stroke: var(--tone);
+  stroke-linecap: round;
+  transition: stroke-dasharray var(--dur-slow) var(--ease-out);
+}
+
+.ringCenter {
+  position: relative;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}

@@ -1,0 +1,27 @@
+.input {
+  padding-inline-start: var(--space-2);
+}
+
+.input::-webkit-search-cancel-button,
+.input::-webkit-search-decoration {
+  appearance: none;
+}
+
+.clear {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  align-self: stretch;
+  width: var(--touch-target);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .clear:hover {
+    color: var(--color-text);
+  }
+}

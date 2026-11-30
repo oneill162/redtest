@@ -1,0 +1,124 @@
+.slider {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.disabled {
+  opacity: var(--opacity-disabled);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: var(--touch-target);
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+  touch-action: pan-y;
+}
+
+.input:disabled {
+  cursor: not-allowed;
+}
+
+.input::-webkit-slider-runnable-track {
+  height: var(--slider-track);
+  border-radius: var(--radius-full);
+  background: linear-gradient(
+    to right,
+    var(--color-primary) 0 var(--slider-fill),
+    var(--color-surface-3) var(--slider-fill) 100%
+  );
+}
+
+.input::-moz-range-track {
+  height: var(--slider-track);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-3);
+}
+
+.input::-moz-range-progress {
+  height: var(--slider-track);
+  border-radius: var(--radius-full);
+  background: var(--color-primary);
+}
+
+.input::-webkit-slider-thumb {
+  width: var(--slider-thumb);
+  height: var(--slider-thumb);
+  margin-top: calc((var(--slider-track) - var(--slider-thumb)) / 2);
+  border: var(--border-width-strong) solid var(--color-primary);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-1);
+  appearance: none;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.input::-moz-range-thumb {
+  width: var(--slider-thumb);
+  height: var(--slider-thumb);
+  border: var(--border-width-strong) solid var(--color-primary);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-1);
+}
+
+.input:active::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+
+.input:focus-visible {
+  outline: none;
+}
+
+.input:focus-visible::-webkit-slider-thumb {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.input:focus-visible::-moz-range-thumb {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.value {
+  flex: none;
+  min-width: var(--space-7);
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.marks {
+  position: relative;
+  height: calc(var(--text-xs) * var(--leading-normal));
+  margin-inline: calc(var(--slider-thumb) / 2);
+  color: var(--color-text-faint);
+  font-size: var(--text-xs);
+}
+
+.mark {
+  position: absolute;
+  left: var(--mark-at);
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.mark:first-child {
+  transform: none;
+}
+
+.mark:last-child {
+  transform: translateX(-100%);
+}
