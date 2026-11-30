@@ -11,6 +11,7 @@ import { shortInterfaceName } from '@/sim';
 import type { Simulator } from '@/sim/api';
 import type { Device, DeviceId, LinkId, PortRef } from '@/sim/types';
 import { getTerminalController } from '@/terminal';
+import { describeStep } from '../anim/describe';
 import type { PacketQueue } from '../anim/queue';
 import { freeSpot, snapPoint, type Point } from '../canvas/geometry';
 import type { NetLabPermissions } from '../types';
@@ -277,7 +278,8 @@ export function createActions(deps: ActionDeps): NetLabActions {
       if (state.animMode !== 'step') state.setAnimMode('step');
       queue.beginStep();
       try {
-        stepVisible(sim);
+        const result = stepVisible(sim);
+        ui().setStepInfo(describeStep(result.events, (deviceId) => selectHostname(sim, deviceId)), sim.now);
       } catch (error) {
         console.error('[netlab] simulator failed while stepping', error);
         toast.error('La simulación encontró un error interno en este paso.');

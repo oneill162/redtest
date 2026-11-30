@@ -70,6 +70,10 @@ export interface SwitchportConfig {
   trunkNativeVlan: number;
   trunkAllowedVlans: 'all' | number[];
   portSecurity?: PortSecurityConfig;
+  /** (ios) `switchport trunk encapsulation dot1q` was entered (multilayer switches require it before trunk mode). */
+  trunkEncapsulation?: 'dot1q';
+  /** (ios) `switchport mode access|trunk` was typed (absent ⇒ the factory "dynamic" default, shown as such by the CLI). */
+  modeExplicit?: boolean;
 }
 
 export interface InterfaceConfig {
@@ -121,6 +125,11 @@ export interface StpConfig {
   mode: 'pvst' | 'rapid-pvst';
   /** Bridge priority per VLAN (multiples of 4096). Missing ⇒ 32768. */
   priority: Record<number, number>;
+  /**
+   * (ios) VLAN list of `no spanning-tree vlan LIST`, canonical text ("1-4094", "10,20-30"). The CLI keeps `enabled`
+   * in sync: false only while every VLAN of the switch is in the list.
+   */
+  disabledVlans?: string;
 }
 
 export interface OspfConfig {
@@ -129,6 +138,8 @@ export interface OspfConfig {
   networks: { address: string; wildcard: string; area: number }[];
   passiveInterfaces: string[];
   passiveDefault?: boolean;
+  /** (ios) With `passive-interface default`: interfaces re-enabled by `no passive-interface X`. */
+  nonPassiveInterfaces?: string[];
   defaultInformationOriginate?: boolean;
   redistributeStatic?: boolean;
 }
@@ -245,12 +256,16 @@ export interface LineConfig {
   password?: string;
   login: 'none' | 'password' | 'local';
   transportInput: ('ssh' | 'telnet')[];
+  /** (ios) `exec-timeout M S` (stored and shown; sessions do not expire). */
+  execTimeout?: { minutes: number; seconds: number };
+  /** (ios) `logging synchronous`. */
+  loggingSynchronous?: boolean;
 }
 /** IOS management-plane configuration (only for os === 'ios'). */
 export interface IosMgmtConfig {
   enableSecret?: string;
   enablePassword?: string;
-  users: { username: string; secret: string; privilege: number }[];
+  users: { username: string; secret: string; privilege: number; /** (ios) `username X password` instead of `secret`. */ passwordType?: 'secret' | 'password' }[];
   lineConsole: LineConfig;
   lineVty: LineConfig;
   bannerMotd?: string;
@@ -261,6 +276,8 @@ export interface IosMgmtConfig {
   servicePasswordEncryption: boolean;
   cdpEnabled: boolean;
   domainLookup: boolean;
+  /** (ios) Last vty line configured: 4 (`line vty 0 4`, default) or 15 (`line vty 0 15`). All share `lineVty`. */
+  vtyLast?: number;
 }
 
 export interface DeviceConfig {

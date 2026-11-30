@@ -1,0 +1,112 @@
+.clock {
+  flex: none;
+  padding: 0 var(--space-2);
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.speed {
+  min-width: var(--touch-target);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.secondRow {
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+/* ───────── lists inside sheets (device palette, port picker) ───────── */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.groupTitle {
+  margin-top: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+
+.item {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-3);
+  align-items: center;
+  width: 100%;
+  min-height: var(--touch-target);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  text-align: left;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+
+.item:hover:not(:disabled),
+.item:focus-visible {
+  border-color: var(--color-primary);
+}
+
+.item:active:not(:disabled) {
+  background: var(--color-primary-soft);
+}
+
+.item:disabled {
+  cursor: not-allowed;
+  opacity: var(--opacity-disabled);
+}
+
+.modelIcon {
+  width: calc(var(--touch-target) * 1.2);
+  height: var(--touch-target);
+  color: var(--color-text);
+  overflow: visible;
+}
+
+.itemBody {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: var(--space-half);
+}
+
+.itemTitle {
+  font-weight: var(--weight-semibold);
+}
+
+.itemText {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.itemMeta {
+  color: var(--color-text-faint);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.port {
+  grid-template-columns: minmax(calc(var(--touch-target) * 1.4), auto) 1fr auto;
+}
+
+.portName {
+  font-family: var(--font-mono);
+  font-weight: var(--weight-semibold);
+}
+
+.hint {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}

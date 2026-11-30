@@ -110,6 +110,8 @@ export interface HostAdapter {
   /** The ONLY way to change the device configuration (network and OS state). */
   configure(mutate: (config: DeviceConfig) => void): void;
   findDevice(nameOrId: string): Device | undefined;
+  /** The device that owns an IPv4 address (effective address, DHCP included). */
+  findDeviceByAddress(address: string): Device | undefined;
   /** What is plugged into one of this device's ports (console cables included). */
   peer(port: string): { deviceId: DeviceId; port: string } | undefined;
   ping(target: string, opts?: PingOptions): SimTask<PingResult>;

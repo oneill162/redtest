@@ -1,0 +1,726 @@
+/*
+ * Network canvas. World geometry (box sizes, offsets) lives in geometry.ts; everything visual comes from tokens.
+ * Strokes use `vector-effect: non-scaling-stroke` where they must stay readable at any zoom.
+ */
+.root {
+  --net-stroke: var(--border-width-strong);
+  --net-stroke-thin: var(--border-width);
+  --net-stroke-bold: calc(var(--border-width-strong) * 1.75);
+  --net-hit: calc(var(--touch-target) * 0.55);
+  --net-halo: calc(var(--border-width) * 3);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--color-bg);
+}
+
+.svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: grab;
+  outline: none;
+}
+
+.svg[data-gesturing='true'] {
+  cursor: grabbing;
+}
+
+.svg[data-tool='add'],
+.svg[data-tool='move'] {
+  cursor: crosshair;
+}
+
+.gridDot {
+  fill: var(--color-border);
+}
+
+.background {
+  fill: transparent;
+}
+
+/* ───────── devices ───────── */
+.node {
+  cursor: pointer;
+  outline: none;
+  color: var(--color-text);
+}
+
+.node[data-draggable='true'] {
+  cursor: grab;
+}
+
+.node[data-dragging='true'] {
+  cursor: grabbing;
+}
+
+.nodeHit {
+  fill: transparent;
+  stroke: none;
+}
+
+.nodeRing {
+  fill: none;
+  stroke: transparent;
+  stroke-width: var(--net-stroke);
+  vector-effect: non-scaling-stroke;
+  transition: stroke var(--dur-fast) var(--ease-out);
+}
+
+.node[data-selected='true'] .nodeRing {
+  fill: var(--color-primary-soft);
+  stroke: var(--color-primary);
+}
+
+.node[data-anchor='true'] .nodeRing {
+  stroke: var(--color-warning);
+  stroke-dasharray: 6 4;
+  fill: var(--color-warning-soft);
+}
+
+.node:focus-visible .nodeRing {
+  stroke: var(--color-focus);
+}
+
+.node[data-target='true'] .nodeRing {
+  stroke: var(--color-border-strong);
+  stroke-dasharray: 3 4;
+}
+
+.icon {
+  pointer-events: none;
+}
+
+.iconBody {
+  fill: var(--color-surface-2);
+  stroke: currentColor;
+  stroke-width: var(--net-stroke);
+}
+
+.iconInner {
+  fill: var(--color-surface);
+  stroke: currentColor;
+  stroke-width: var(--net-stroke-thin);
+}
+
+.iconStroke {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--net-stroke);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.iconDot {
+  fill: var(--color-link-up);
+}
+
+.node[data-powered='false'] {
+  color: var(--color-text-faint);
+}
+
+.node[data-powered='false'] .iconDot {
+  fill: var(--color-led-off);
+}
+
+.node[data-powered='false'] .iconBody {
+  stroke-dasharray: 4 3;
+}
+
+.nodeLabel {
+  fill: var(--color-text);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: var(--color-bg);
+  stroke-width: var(--net-halo);
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.powerBadge {
+  pointer-events: none;
+}
+
+.powerBadgeDisc {
+  fill: var(--color-surface);
+  stroke: var(--color-border-strong);
+  stroke-width: var(--net-stroke-thin);
+}
+
+.powerBadgeGlyph {
+  fill: none;
+  stroke: var(--color-link-up);
+  stroke-width: var(--net-stroke);
+  stroke-linecap: round;
+}
+
+.node[data-powered='false'] .powerBadgeGlyph {
+  stroke: var(--color-text-faint);
+}
+
+/* ───────── links ───────── */
+.link {
+  cursor: pointer;
+  outline: none;
+  --cable-color: var(--color-cable-copper);
+  --cable-width: var(--net-stroke);
+}
+
+.link[data-cable='copper-crossover'] {
+  --cable-color: var(--color-cable-crossover);
+}
+
+.link[data-cable='fiber'] {
+  --cable-color: var(--color-cable-fiber);
+  --cable-width: var(--net-stroke-bold);
+}
+
+.link[data-cable='console'] {
+  --cable-color: var(--color-cable-console);
+  --cable-width: var(--net-stroke-thin);
+}
+
+.linkHit {
+  stroke: transparent;
+  stroke-width: var(--net-hit);
+  stroke-linecap: round;
+  fill: none;
+}
+
+.linkHalo {
+  stroke: transparent;
+  stroke-width: calc(var(--net-stroke-bold) * 3);
+  stroke-linecap: round;
+  fill: none;
+  pointer-events: none;
+}
+
+.link[data-selected='true'] .linkHalo,
+.link:focus-visible .linkHalo {
+  stroke: var(--color-primary-soft);
+}
+
+.linkLine {
+  stroke: var(--cable-color);
+  stroke-width: var(--cable-width);
+  stroke-linecap: round;
+  fill: none;
+  pointer-events: none;
+}
+
+/* State = dash pattern (plus LED colour and badge). */
+.link[data-state='down'] .linkLine {
+  stroke-dasharray: 9 7;
+  opacity: 0.55;
+}
+
+.link[data-state='blocked'] .linkLine {
+  stroke-dasharray: 1.5 6;
+}
+
+.link[data-state='faulty'] .linkLine {
+  stroke-dasharray: 10 4 2 4;
+}
+
+.crossMark {
+  stroke: var(--cable-color);
+  stroke-width: var(--net-stroke-thin);
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.led {
+  stroke: var(--color-bg);
+  stroke-width: var(--net-stroke-thin);
+  pointer-events: none;
+  fill: var(--color-led-off);
+  transition: fill var(--dur-fast) var(--ease-out);
+}
+
+.led[data-led='up'] {
+  fill: var(--color-link-up);
+}
+
+.led[data-led='down'] {
+  fill: var(--color-link-down);
+}
+
+.led[data-led='blocked'] {
+  fill: var(--color-link-blocked);
+}
+
+.led[data-blink] {
+  fill: var(--color-text);
+  transition: none;
+}
+
+.portLabel {
+  fill: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  text-anchor: middle;
+  dominant-baseline: central;
+  paint-order: stroke;
+  stroke: var(--color-bg);
+  stroke-width: var(--net-halo);
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.stateBadge {
+  pointer-events: none;
+}
+
+.stateBadgeBox {
+  fill: var(--color-surface);
+  stroke: var(--badge-color);
+  stroke-width: var(--net-stroke-thin);
+}
+
+.stateBadgeText {
+  fill: var(--badge-color);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-bold);
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.link[data-state='down'] .stateBadge {
+  --badge-color: var(--color-link-down);
+}
+
+.link[data-state='blocked'] .stateBadge {
+  --badge-color: var(--color-link-blocked);
+}
+
+.link[data-state='faulty'] .stateBadge {
+  --badge-color: var(--color-warning);
+}
+
+.cableLabel {
+  fill: var(--color-text-faint);
+  font-size: var(--text-2xs);
+  text-anchor: middle;
+  dominant-baseline: central;
+  paint-order: stroke;
+  stroke: var(--color-bg);
+  stroke-width: var(--net-halo);
+  pointer-events: none;
+}
+
+/* ───────── packets (elements are created by PacketLayer, see anim/) ───────── */
+.packet {
+  cursor: pointer;
+  --packet-color: var(--color-text-muted);
+  --packet-ink: var(--color-bg);
+}
+
+.packet[data-proto='ARP'] {
+  --packet-color: var(--color-warning);
+  --packet-ink: var(--color-warning-contrast);
+}
+
+.packet[data-proto='ICMP'] {
+  --packet-color: var(--color-success);
+  --packet-ink: var(--color-success-contrast);
+}
+
+.packet[data-proto='DHCP'] {
+  --packet-color: var(--color-cable-crossover);
+  --packet-ink: var(--color-primary-contrast);
+}
+
+.packet[data-proto='DNS'] {
+  --packet-color: var(--color-cable-console);
+  --packet-ink: var(--color-primary-contrast);
+}
+
+.packet[data-proto='TCP'],
+.packet[data-proto='HTTP'],
+.packet[data-proto='SSH'],
+.packet[data-proto='TELNET'] {
+  --packet-color: var(--color-primary);
+  --packet-ink: var(--color-primary-contrast);
+}
+
+.packet[data-proto='UDP'] {
+  --packet-color: var(--color-cable-fiber);
+  --packet-ink: var(--color-primary-contrast);
+}
+
+.packetBody {
+  fill: var(--packet-color);
+  stroke: var(--color-bg);
+  stroke-width: var(--net-stroke-thin);
+}
+
+.packetText {
+  fill: var(--packet-ink);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-bold);
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+}
+
+.packetHit {
+  fill: transparent;
+}
+
+/* Reduced motion: the link flashes in the protocol colour instead of a travelling shape. */
+.flash {
+  stroke: var(--packet-color);
+  stroke-width: calc(var(--net-stroke-bold) * 2);
+  stroke-linecap: round;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.dropMark {
+  cursor: pointer;
+}
+
+.dropDisc {
+  fill: var(--color-danger);
+  stroke: var(--color-bg);
+  stroke-width: var(--net-stroke-thin);
+}
+
+.dropCross {
+  stroke: var(--color-danger-contrast);
+  stroke-width: var(--net-stroke);
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.dropHit {
+  fill: transparent;
+}
+
+/* ───────── overlays (HTML over the SVG) ───────── */
+.overlayTop {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  left: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  pointer-events: none;
+}
+
+.overlayTop > * {
+  pointer-events: auto;
+  max-width: 100%;
+}
+
+.corner {
+  position: absolute;
+  right: var(--space-2);
+  bottom: calc(var(--space-2) + var(--netlab-inset, 0px));
+  transition: bottom var(--dur-med) var(--ease-out);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-1);
+}
+
+.hostOverlay {
+  position: absolute;
+  bottom: calc(var(--space-2) + var(--netlab-inset, 0px));
+  left: var(--space-2);
+  max-width: calc(100% - var(--touch-target) * 2);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  padding: var(--space-1);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.bar::-webkit-scrollbar {
+  display: none;
+}
+
+.bar > * {
+  flex: none;
+}
+
+.barTitle {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: calc(var(--panel-width) * 0.5);
+  padding: 0 var(--space-2);
+  line-height: var(--leading-tight);
+}
+
+.barName {
+  overflow: hidden;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.barMeta {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--text-2xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  width: min(100%, calc(var(--panel-width) * 1.5));
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--color-primary);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-2);
+}
+
+.bannerText {
+  flex: 1 1 calc(var(--panel-width) * 0.5);
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.bannerStep {
+  color: var(--color-primary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+
+.bannerActions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.storm {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--color-warning);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-warning);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  box-shadow: var(--shadow-2);
+}
+
+.inspect {
+  width: min(100%, calc(var(--panel-width) * 1.2));
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-2);
+  font-size: var(--text-sm);
+}
+
+.inspectHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.inspectTitle {
+  flex: 1;
+  min-width: 0;
+  font-weight: var(--weight-semibold);
+}
+
+.inspectInfo {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.inspectMeta {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+/* ───────── empty state ───────── */
+.empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  overflow: auto;
+  pointer-events: none;
+}
+
+.emptyCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: min(100%, calc(var(--panel-width) * 1.15));
+  padding: var(--space-4);
+  border: var(--border-width) dashed var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  pointer-events: auto;
+}
+
+.emptyTitle {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: var(--control-sm) 1fr;
+  gap: var(--space-3);
+  align-items: start;
+  font-size: var(--text-sm);
+}
+
+.stepIcon {
+  display: grid;
+  place-items: center;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  border-radius: var(--radius-full);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.stepTitle {
+  font-weight: var(--weight-semibold);
+}
+
+.stepText {
+  color: var(--color-text-muted);
+}
+
+/* ───────── legend ───────── */
+.legend {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: calc(var(--panel-width) * 0.6);
+  font-size: var(--text-sm);
+}
+
+.legendGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.legendHeading {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+
+.legendRow {
+  display: grid;
+  grid-template-columns: calc(var(--touch-target) * 1.2) 1fr;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.legendSample {
+  display: block;
+  width: 100%;
+  height: var(--space-4);
+  overflow: visible;
+}
+
+.legendProtos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.protoChip {
+  --packet-color: var(--color-text-muted);
+  --packet-ink: var(--color-bg);
+  padding: var(--space-half) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--packet-color);
+  color: var(--packet-ink);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-bold);
+}
+
+.protoChip[data-proto='ARP'] {
+  --packet-color: var(--color-warning);
+  --packet-ink: var(--color-warning-contrast);
+}
+
+.protoChip[data-proto='ICMP'] {
+  --packet-color: var(--color-success);
+  --packet-ink: var(--color-success-contrast);
+}
+
+.protoChip[data-proto='DHCP'] {
+  --packet-color: var(--color-cable-crossover);
+  --packet-ink: var(--color-primary-contrast);
+}
+
+.protoChip[data-proto='DNS'] {
+  --packet-color: var(--color-cable-console);
+  --packet-ink: var(--color-primary-contrast);
+}
+
+.protoChip[data-proto='TCP'] {
+  --packet-color: var(--color-primary);
+  --packet-ink: var(--color-primary-contrast);
+}
+
+.protoChip[data-proto='UDP'] {
+  --packet-color: var(--color-cable-fiber);
+  --packet-ink: var(--color-primary-contrast);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nodeRing,
+  .led {
+    transition: none;
+  }
+}

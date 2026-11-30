@@ -22,6 +22,12 @@ export function createSimAdapter(sim: Simulator, deviceId: DeviceId): HostAdapte
     model: () => sim.getModel(device().modelId),
     configure: (mutate) => sim.configure(deviceId, mutate),
     findDevice: (nameOrId) => sim.findDevice(nameOrId),
+    findDeviceByAddress(address) {
+      for (const d of Object.values(sim.state.devices)) {
+        if (d.powered && Object.values(d.runtime.interfaces).some((i) => i.ipv4?.address === address && !i.adminDown)) return d;
+      }
+      return undefined;
+    },
     peer(port) {
       const hit = sim.getLinkAt({ deviceId, port });
       return hit ? { deviceId: hit.peer.deviceId, port: hit.peer.port } : undefined;

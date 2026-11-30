@@ -32,6 +32,14 @@ export type Inspect =
   | { kind: 'frame'; frame: FrameSummary; from: PortRef; to: PortRef }
   | { kind: 'drop'; frame: FrameSummary; deviceId: DeviceId; port?: string; reason: DropReason; detail: string };
 
+export interface StepInfo {
+  seq: number;
+  /** Spanish one-liner: "ARP · Who has 10.0.0.2? — PC1 → SW1". */
+  text: string;
+  /** Virtual time after the step. */
+  time: number;
+}
+
 export interface NetLabUiState {
   tool: Tool;
   selection: Selection;
@@ -54,6 +62,8 @@ export interface NetLabUiState {
   storm: boolean;
   inspect: Inspect | null;
   legendOpen: boolean;
+  /** Step mode: what the last "Siguiente" did (`seq` changes on every step, even an empty one). */
+  stepInfo: StepInfo | null;
 
   setTool: (tool: Tool) => void;
   select: (selection: Selection, options?: { openPanel?: boolean; tab?: string }) => void;
@@ -71,6 +81,7 @@ export interface NetLabUiState {
   setStorm: (storm: boolean) => void;
   setInspect: (inspect: Inspect | null) => void;
   setLegendOpen: (open: boolean) => void;
+  setStepInfo: (text: string, time: number) => void;
   /** Leave any multi-step flow (placing, cabling, moving) and go back to the select tool. */
   cancelFlow: () => void;
 }
@@ -105,6 +116,7 @@ export function createUiStore(init: UiStoreInit = {}): NetLabStore {
     storm: false,
     inspect: null,
     legendOpen: false,
+    stepInfo: null,
 
     setTool: (tool) => {
       const current = get();
@@ -152,7 +164,7 @@ export function createUiStore(init: UiStoreInit = {}): NetLabStore {
     setMoving: (moving) => set({ moving, tool: 'select', cable: null, pendingModelId: null }),
     setAnimMode: (animMode) => {
       if (animMode === get().animMode) return;
-      set({ animMode, running: animMode === 'realtime', storm: false, inspect: null });
+      set({ animMode, running: animMode === 'realtime', storm: false, inspect: null, stepInfo: null });
     },
     setRunning: (running) => set({ running }),
     setSpeed: (speed) => set({ speed }),
@@ -161,6 +173,7 @@ export function createUiStore(init: UiStoreInit = {}): NetLabStore {
     },
     setInspect: (inspect) => set({ inspect }),
     setLegendOpen: (legendOpen) => set({ legendOpen }),
+    setStepInfo: (text, time) => set({ stepInfo: { seq: (get().stepInfo?.seq ?? 0) + 1, text, time }, inspect: null }),
     cancelFlow: () => set({ tool: 'select', cable: null, moving: null, pendingModelId: null, paletteOpen: false }),
   }));
 }

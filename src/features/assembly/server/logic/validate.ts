@@ -449,24 +449,24 @@ export function validateBuild(build: BuildState, analysis: Analysis = analyze(bu
         fix: 'Instala una segunda PSU o un filler de PSU.', slots: open }));
     }
   }
-  if (pw.psu.installed > 0 && pw.psu.sizingW > 0) {
-    if (pw.peakW > pw.psu.sizingW) {
+  if (pw.psu.installed > 0 && pw.psu.totalW > 0) {
+    const names = installedPsus.map((p) => p.slot);
+    if (pw.peakW > pw.psu.totalW) {
       add(make('budget', { code: 'PSU_UNDERSIZED', severity: 'error', title: 'PSU por debajo del consumo máximo',
-        detail: `Consumo pico estimado: ${Math.round(pw.peakW)} W; capacidad ${pw.psu.installed > 1 ? 'redundante ' : ''}de las fuentes: ${pw.psu.sizingW} W.`,
-        why: 'Si el pico supera lo que las fuentes entregan, el servidor se apaga o se limita (power capping) cuando más se usa.',
-        fix: `Usa PSUs de al menos ${pw.recommendedPsuW} W.`, slots: installedPsus.map((p) => p.slot), effect: pw.typicalW > pw.psu.sizingW ? 'halt' : 'degraded',
-        firmware: pw.typicalW > pw.psu.sizingW ? 'Error: Power budget exceeded. System halted.' : 'Warning: Power capping enabled - PSU capacity below peak demand.' }));
+        detail: `Consumo pico estimado: ${Math.round(pw.peakW)} W; capacidad total de las fuentes sanas: ${pw.psu.totalW} W.`,
+        why: 'Si el pico supera lo que las fuentes entregan, el servidor se apaga o se limita (power capping) justo cuando más se usa.',
+        fix: `Usa PSUs de al menos ${pw.recommendedPsuW} W.`, slots: names, effect: pw.typicalW > pw.psu.totalW ? 'halt' : 'degraded',
+        firmware: pw.typicalW > pw.psu.totalW ? 'Error: Power budget exceeded. System halted.' : 'Warning: Power capping enabled - PSU capacity below peak demand.' }));
+    } else if (pw.psu.redundancy === 'insufficient') {
+      add(make('budget', { code: 'PSU_REDUNDANCY_INSUFFICIENT', severity: 'warning', title: 'La redundancia no alcanza',
+        detail: `Con las dos PSUs hay ${pw.psu.totalW} W, pero si una falla la otra (${pw.psu.redundantW} W) no sostiene el pico de ${Math.round(pw.peakW)} W.`,
+        why: 'Redundancia N+1 significa que UNA fuente debe poder sola con toda la carga; de lo contrario la segunda solo suma capacidad y la falla de una apaga el servidor.',
+        fix: 'Usa PSUs que individualmente cubran el pico.', slots: names, firmware: 'BMC: Power Supply redundancy insufficient for configured load.' }));
     } else if ((pw.psu.margin ?? 1) < PSU_MIN_MARGIN) {
       add(make('budget', { code: 'PSU_LOW_MARGIN', severity: 'warning', title: 'Poco margen de potencia',
         detail: `Pico ${Math.round(pw.peakW)} W sobre ${pw.psu.sizingW} W: margen de ${Math.round((pw.psu.margin ?? 0) * 100)} % (mínimo recomendado 20 %).`,
         why: 'Regla práctica: la PSU no debería pasar del 80 % en el pico; con margen mayor trabaja más fría, más eficiente y tolera picos y envejecimiento.',
-        fix: `Sube a una PSU de ${pw.recommendedPsuW} W o más.`, slots: installedPsus.map((p) => p.slot) }));
-    }
-    if (installedPsus.length === 2 && workingPsus.length >= 2 && pw.psu.redundancy === 'insufficient') {
-      add(make('budget', { code: 'PSU_REDUNDANCY_INSUFFICIENT', severity: 'warning', title: 'La redundancia no alcanza',
-        detail: `Si una PSU falla, la otra (${pw.psu.redundantW} W) no sostiene el pico de ${Math.round(pw.peakW)} W.`,
-        why: 'Redundancia N+1 significa que UNA fuente debe poder sola con toda la carga; de lo contrario la segunda solo duplica el costo.',
-        fix: 'Usa PSUs que individualmente cubran el pico.', slots: installedPsus.map((p) => p.slot), firmware: 'BMC: Power Supply redundancy insufficient for configured load.' }));
+        fix: `Sube a una PSU de ${pw.recommendedPsuW} W o más.`, slots: names }));
     }
   }
 

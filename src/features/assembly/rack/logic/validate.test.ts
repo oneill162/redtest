@@ -47,7 +47,8 @@ describe('physical rules', () => {
     expect(tight[0]).toMatchObject({ severity: 'warn', data: { marginMm: 50 } });
     expect(has(raw('rack-12u-wall', [['sw-48-poe', 1]]), 'depth-tight')).toBe(true); // 440 of 500
     expect(has(raw('rack-12u-wall', [['fw-1u', 1]]), 'depth-tight')).toBe(false); // exactly 100 mm left
-    expect(has(raw('rack-24u', [['srv-2u', 1]]), 'depth-tight')).toBe(false); // 760 of 850: 90 left but rails...
+    expect(has(raw('rack-24u', [['srv-2u', 1]]), 'depth-tight')).toBe(true); // 760 of 850: 90 mm left
+    expect(has(raw('rack-42u', [['srv-2u', 1]]), 'depth-tight')).toBe(false); // 760 of 900: 140 mm left
   });
 
   it('back-to-back depth conflict', () => {
