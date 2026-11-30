@@ -104,12 +104,12 @@ function buildProcedure(platformId: PlatformId): Procedure {
     instruction: 'Ponte la pulsera antiestática (ESD) y conéctala al chassis. Confirma que ningún cable de poder esté conectado.',
     why: 'Las descargas electrostáticas que no sientes (menos de 3 000 V) ya pueden dañar CPUs y memoria; y la placa tiene standby power mientras el cable esté enchufado.',
     commonMistake: 'Trabajar con el cable conectado "porque está apagado": el BMC sigue vivo y los rieles de standby energizados. Insertar un DIMM así puede dañarlo.',
-    slots: [], done: (b) => b.workplace.esdStrap && b.workplace.cords.length === 0 && !b.workplace.powerOn,
+    slots: [], done: (b) => b.workplace.esdStrap && (b.workplace.cords.length === 0 || !b.workplace.coverOpen),
   });
   step({
     id: 'cover', title: 'Abre la tapa del chassis',
     instruction: 'Abre la tapa (cover) para acceder a la placa.', why: 'CPU, memoria y tarjetas están dentro; sin abrir la tapa no se pueden tocar.',
-    commonMistake: 'Forzar la tapa sin liberar el latch: se dobla el chassis.', slots: [], done: (b) => b.workplace.coverOpen || b.slots['cpu:1'] !== undefined && b.workplace.coverOpen,
+    commonMistake: 'Forzar la tapa sin liberar el latch: se dobla el chassis.', slots: [], done: (b) => b.workplace.coverOpen || !!b.slots['cpu:1'],
   });
   step({
     id: 'cpu', title: 'Instala la CPU 1',
@@ -181,7 +181,7 @@ function buildProcedure(platformId: PlatformId): Procedure {
   });
   step({
     id: 'close', title: 'Cierra la tapa', instruction: 'Cierra el cover.', why: 'Encauza el aire y protege; con la tapa abierta el servidor se sobrecalienta.',
-    commonMistake: 'Cerrar sin revisar: una tarjeta o heatsink alto puede impedirlo, y queda alguna herramienta dentro.', slots: [], done: (b) => !b.workplace.coverOpen && Object.keys(b.slots).length > 0,
+    commonMistake: 'Cerrar sin revisar: una tarjeta o heatsink alto puede impedirlo, y queda alguna herramienta dentro.', slots: [], done: (b) => !b.workplace.coverOpen && !!b.slots['cpu:1'],
   });
   step({
     id: 'cords', title: 'Conecta los cables de poder', instruction: twoPsu ? 'Conecta un cable a cada PSU (idealmente a PDUs distintos).' : 'Conecta el cable de poder.', why: 'Ahora que está cerrado y sin piezas por tocar es seguro energizar.',
