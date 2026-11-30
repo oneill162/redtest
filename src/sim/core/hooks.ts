@@ -8,6 +8,9 @@
 import type { DropReason, ListeningPort, ProtocolLabel, SimEvent, SimTask } from '../api';
 import type { Device, DeviceId, InterfaceConfig, LogEntry, ModuleTimerRecord, NetworkState, RouteEntry, SimOptions } from '../types';
 import type { AppPayload, IcmpUnreachableCode, IpPayload, IpProtocol, Ipv4Packet, UdpDatagram } from './packets';
+import type { SocketError } from './transport';
+
+export type { SocketError };
 
 // ───────────────────────── read-only views ─────────────────────────
 
@@ -221,6 +224,13 @@ export interface KernelContext {
   listenUdp(deviceId: DeviceId, port: number, module: string, handler: UdpHandler, opts?: UdpListenOptions): void;
   /** Open a TCP port (or attach behaviour to one the kernel already derives from config). Call it from `reconcile`. */
   listenTcp(deviceId: DeviceId, port: number, module: string, spec: TcpListenerSpec): void;
+  /**
+   * Client-side UDP socket on an ephemeral port (a DNS query, a DHCP relay transaction…). Unlike `listenUdp` it is
+   * NOT tied to reconcile and not reported by `listeningPorts()`: it lives until `close()` or power-off. `onError`
+   * receives ICMP errors caused by what the socket sent (port unreachable, host unreachable, local ARP failure).
+   * Returns undefined when the device is off.
+   */
+  openUdpSocket(deviceId: DeviceId, handler: UdpHandler, onError?: (err: SocketError) => void): { port: number; close(): void } | undefined;
   /** Receive IP packets of a protocol the kernel does not terminate itself (e.g. 'ospf'). Call it from `reconcile`. */
   handleIpProtocol(deviceId: DeviceId, protocol: IpProtocol, module: string, handler: IpProtocolHandler): void;
 

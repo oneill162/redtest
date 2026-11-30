@@ -94,7 +94,7 @@ export interface PingOptions {
   count?: number; // default 4 (Linux) — shells pass what they need
   intervalMs?: number; // default 1000
   timeoutMs?: number; // default 2000
-  ttl?: number; // default 64
+  ttl?: number; // default: the platform's own (64 on Linux, 255 on IOS)
   sizeBytes?: number;
   /** Source interface or address to use. */
   source?: string;
@@ -187,6 +187,10 @@ export interface HttpResult {
 export interface SimTask<T> {
   promise: Promise<T>;
   cancel(): void;
+  /** (kernel) True once the task finished or was cancelled. Lets synchronous code (validators, tests) poll after `advance()`. */
+  readonly settled?: boolean;
+  /** (kernel) The value `promise` resolved with; undefined until `settled`. */
+  readonly result?: T;
 }
 
 // ───────────────────────── simulator ─────────────────────────

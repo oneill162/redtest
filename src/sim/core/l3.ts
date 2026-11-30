@@ -527,7 +527,7 @@ function arpInput(k: Kernel, dev: Device, iface: L3If, arp: ArpPacket, frame: Et
     return;
   }
   if (!forMe) {
-    if (arp.op === 'request' && k.wantsFrames()) k.drop(dev, iface.port, 'not-for-me', `ARP request for ${arp.targetIp}, not an address of this interface`, frame, true);
+    if (arp.op === 'request') k.drop(dev, iface.port, 'not-for-me', `ARP request for ${arp.targetIp}, not an address of this interface`, frame, true);
     return;
   }
   if (arp.op !== 'request') return;
@@ -738,11 +738,6 @@ function forward(k: Kernel, dev: Device, inIf: L3If, packet: Ipv4Packet, frame: 
     k.drop(dev, inIf.port, 'not-for-me', 'layer-2 broadcast/multicast frames are not routed', frame, true);
     return;
   }
-  if (packet.ttl <= 1) {
-    k.drop(dev, inIf.port, 'ttl-expired', `TTL expired in transit (packet from ${packet.src} to ${packet.dst})`, frame);
-    sendIcmpError(k, dev, inIf, packet, 'time-exceeded', undefined, traceId);
-    return;
-  }
   const mem = k.memOf(dev.id);
   const hit = fibLookup(mem.fib, parseIpv4(packet.dst) ?? 0);
   const outIf = hit ? mem.l3.find((i) => i.name === hit.iface) : undefined;
@@ -753,6 +748,12 @@ function forward(k: Kernel, dev: Device, inIf: L3If, packet: Ipv4Packet, frame: 
   }
   if (isBroadcastFor(outIf, packet.dst)) {
     k.drop(dev, inIf.port, 'no-route', `directed broadcast to ${packet.dst} is not forwarded`, frame);
+    return;
+  }
+  // The route lookup comes first, as on real routers: an unroutable packet is "unreachable" even with TTL 1.
+  if (packet.ttl <= 1) {
+    k.drop(dev, inIf.port, 'ttl-expired', `TTL expired in transit (packet from ${packet.src} to ${packet.dst})`, frame);
+    sendIcmpError(k, dev, inIf, packet, 'time-exceeded', undefined, traceId);
     return;
   }
   const nextHop = hit.gateway ?? packet.dst;

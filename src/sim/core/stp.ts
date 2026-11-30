@@ -319,9 +319,10 @@ function applyStp(k: Kernel, bridges: Bridge[]): void {
         if (role === 'root' || role === 'designated') {
           if (prev?.state === 'forwarding' || isEdgePort(ep.ifc)) {
             rec.state = 'forwarding';
-          } else if (prev && (prev.state === 'listening' || prev.state === 'learning') && prev.nextAt !== undefined) {
+          } else if (prev && prev.nextAt !== undefined && (prev.state === 'learning' || (prev.state === 'listening' && !rapid))) {
+            // already on its way: keep the running timer (rapid mode never waits longer than its own delay)
             rec.state = prev.state;
-            rec.nextAt = prev.nextAt;
+            rec.nextAt = rapid ? Math.min(prev.nextAt, k.now + opts.stpRapidDelayMs) : prev.nextAt;
           } else {
             const delay = rapid ? opts.stpRapidDelayMs : opts.stpForwardDelayMs;
             if (delay <= 0) rec.state = 'forwarding';

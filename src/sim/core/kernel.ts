@@ -27,7 +27,7 @@ import { applyBpduGuard, cdpCheck, recoverErrDisabled, sweepMacs, syncMacTable }
 import { ipSend, lookupRoute, reconcileInterfaces, reconcileRoutes, sweepArp, type ArpPending, type FibEntry, type InterfaceChange, type L3If } from './l3';
 import { summarizeFrame, type EthFrame, type IpProtocol, type UdpDatagram } from './packets';
 import { computeStp, nextStpTransition, stpTick } from './stp';
-import type { IcmpWaiter, TcpClient, TcpServerConn, UdpSocket } from './transport';
+import { openUdpSocket, type IcmpWaiter, type TcpClient, type TcpServerConn, type UdpSocket } from './transport';
 
 /** Entries kept in `runtime.logs` (older lines are discarded, like a logging buffer). */
 export const LOG_LIMIT = 300;
@@ -376,7 +376,7 @@ export class Kernel {
   }
 
   private scheduleAt(at: number, fn: () => void, traffic: boolean): () => void {
-    const ev: Scheduled = { at: Math.max(at, this.now), seq: this.seq++, fn, traffic, dead: false };
+    const ev: Scheduled = { at: Number.isFinite(at) ? Math.max(at, this.now) : this.now, seq: this.seq++, fn, traffic, dead: false };
     this.queue.push(ev);
     if (traffic) this.trafficPending++;
     return () => {
@@ -402,7 +402,8 @@ export class Kernel {
   }
 
   advance(ms: number): void {
-    const target = this.now + Math.max(0, ms);
+    const target = this.now + (Number.isFinite(ms) && ms > 0 ? ms : 0);
+    this.settle(); // work requested from outside an event (a module called by a test or a UI callback)
     for (;;) {
       const ev = this.queue.peek();
       if (!ev || ev.at > target) break;
@@ -420,6 +421,7 @@ export class Kernel {
     const previous = this.capture;
     this.capture = out;
     try {
+      this.settle();
       let first = this.queue.peek();
       while (first?.dead) {
         this.queue.pop();
@@ -528,6 +530,7 @@ export class Kernel {
       }
     } finally {
       this.reconciling = false;
+      this.reconcilePending = false; // a module that asks for a pass on every pass must not spin forever
     }
     this.dirty = true;
   }
@@ -681,6 +684,7 @@ export class Kernel {
       listenTcp: (id, port, module, spec) => {
         if (powered(id)) k.memOf(id).tcpHandlers.set(port, { module, spec });
       },
+      openUdpSocket: (id, handler, onError) => (powered(id) ? openUdpSocket(k, id, handler, onError ?? (() => undefined)) : undefined),
       handleIpProtocol: (id, protocol, module, handler) => {
         if (powered(id)) k.memOf(id).ipHandlers.set(protocol, { module, handler });
       },
