@@ -1,77 +1,47 @@
 .shell {
   display: flex;
-  flex-direction: column-reverse;
   height: 100dvh;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--color-bg);
 }
 
-.nav {
-  flex: none;
-  background: var(--color-surface);
-  border-top: 1px solid var(--color-border);
-  padding-bottom: env(safe-area-inset-bottom);
-  z-index: var(--z-nav);
-}
-
-.brand {
-  display: none;
-  padding: var(--space-4);
-  font-weight: 700;
-  font-size: var(--text-lg);
-}
-
-.navList {
-  display: flex;
-  gap: var(--space-1);
-  margin: 0;
-  padding: var(--space-1) var(--space-2);
-  list-style: none;
-  overflow-x: auto;
-}
-
-.navItem {
-  display: flex;
-  align-items: center;
-  min-height: var(--touch-target);
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-md);
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  white-space: nowrap;
-}
-
-.navItem[aria-current='page'] {
-  background: var(--color-primary-soft);
-  color: var(--color-primary);
+/* Phones: content above, bottom bar below. */
+.shell[data-breakpoint='phone'] {
+  flex-direction: column;
 }
 
 .main {
-  flex: 1;
+  position: relative; /* contains visually-hidden / absolute descendants so they never widen the page */
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
+  outline: none;
 }
 
 .loading {
-  padding: var(--space-5);
-  color: var(--color-text-muted);
+  display: grid;
+  flex: 1;
+  place-items: center;
+  padding: var(--space-6);
 }
 
-@media (min-width: 900px) {
-  .shell {
-    flex-direction: row;
-  }
+.skip {
+  position: fixed;
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: var(--z-toast);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  font-weight: var(--weight-semibold);
+  transform: translateY(-200%);
+}
 
-  .nav {
-    width: var(--sidebar-width);
-    border-top: 0;
-    border-right: 1px solid var(--color-border);
-  }
-
-  .brand {
-    display: block;
-  }
-
-  .navList {
-    flex-direction: column;
-    overflow: visible;
-  }
+.skip:focus {
+  transform: none;
 }

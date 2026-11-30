@@ -1,0 +1,75 @@
+.workspace {
+  position: relative;
+  --ws-panel-size: var(--panel-width);
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--color-bg);
+}
+
+.header {
+  flex: none;
+  border-bottom: var(--border-width) solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.body {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.bodyColumn {
+  flex-direction: column;
+}
+
+.main {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.panel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--color-surface);
+}
+
+.panelRight {
+  width: min(var(--ws-panel-size), 60%);
+  border-left: var(--border-width) solid var(--color-border);
+}
+
+.panelBottom {
+  height: min(var(--panel-height), 60%);
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+.panelTitle {
+  flex: none;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: var(--border-width) solid var(--color-border);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.panelBody {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-3);
+}

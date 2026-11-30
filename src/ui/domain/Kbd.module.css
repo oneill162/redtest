@@ -1,0 +1,13 @@
+.kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: var(--space-half) var(--space-1);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-bottom-width: var(--border-width-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  font-size: 0.85em;
+  line-height: var(--leading-normal);
+  text-align: center;
+}

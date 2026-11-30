@@ -304,7 +304,8 @@ export function reconcileRoutes(k: Kernel, dev: Device): boolean {
   let order = 0;
   if (dev.powered) {
     const cfg = dev.config;
-    if (!cfg.ipRouting && cfg.defaultGateway && isValidIpv4(cfg.defaultGateway)) {
+    // `ip default-gateway` only counts on IOS while `no ip routing`; a Linux box keeps its default route when it forwards.
+    if ((!cfg.ipRouting || !cfg.ios) && cfg.defaultGateway && isValidIpv4(cfg.defaultGateway)) {
       candidates.push({ route: { network: '0.0.0.0', mask: '0.0.0.0', prefixLen: 0, source: 'static', distance: 1, metric: 0, nextHop: cfg.defaultGateway }, order: order++ });
     }
     for (const s of cfg.staticRoutes) {
@@ -486,6 +487,20 @@ function arpLearn(k: Kernel, dev: Device, iface: L3If, ip: string, mac: string):
   }
 }
 
+/**
+ * Proxy ARP (on by default on IOS routers): answer for an address of ANOTHER network we have a specific route to.
+ * This is what makes exit-interface-only static routes work on Ethernet, and what hides a too-short host mask.
+ */
+function proxyArpAnswers(k: Kernel, dev: Device, iface: L3If, arp: ArpPacket): boolean {
+  if (!dev.config.ios || !dev.config.ipRouting || !iface.ip || !iface.mask) return false;
+  const sender = parseIpv4(arp.senderIp);
+  const target = parseIpv4(arp.targetIp);
+  if (sender === null || target === null || sender === 0) return false;
+  if (((sender & iface.maskNum!) >>> 0) !== ((iface.ipNum! & iface.maskNum!) >>> 0)) return false;
+  const hit = fibLookup(k.memOf(dev.id).fib, target);
+  return !!hit && !hit.local && hit.prefixLen > 0 && hit.iface !== iface.name;
+}
+
 function arpInput(k: Kernel, dev: Device, iface: L3If, arp: ArpPacket, frame: EthFrame): void {
   if (!iface.ip) return;
   if (arp.senderIp === iface.ip && arp.senderMac !== iface.mac) {
@@ -496,6 +511,21 @@ function arpInput(k: Kernel, dev: Device, iface: L3If, arp: ArpPacket, frame: Et
   const forMe = arp.targetIp === iface.ip;
   const known = dev.runtime.arpTable.some((e) => e.ip === arp.senderIp && e.interface === iface.name);
   if (arp.senderIp !== '0.0.0.0' && (forMe || known)) arpLearn(k, dev, iface, arp.senderIp, arp.senderMac);
+  if (!forMe && arp.op === 'request' && proxyArpAnswers(k, dev, iface, arp)) {
+    arpLearn(k, dev, iface, arp.senderIp, arp.senderMac);
+    const proxied: EthFrame = {
+      id: 0,
+      traceId: frame.traceId,
+      srcMac: iface.mac,
+      dstMac: arp.senderMac,
+      ethertype: 'arp',
+      arp: { op: 'reply', senderMac: iface.mac, senderIp: arp.targetIp, targetMac: arp.senderMac, targetIp: arp.senderIp },
+      hops: 0,
+    };
+    if (frame.background) proxied.background = true;
+    l2Output(k, dev, iface, proxied);
+    return;
+  }
   if (!forMe) {
     if (arp.op === 'request' && k.wantsFrames()) k.drop(dev, iface.port, 'not-for-me', `ARP request for ${arp.targetIp}, not an address of this interface`, frame, true);
     return;
@@ -689,12 +719,13 @@ function ipInput(k: Kernel, dev: Device, iface: L3If, incoming: Ipv4Packet, fram
     if (packet) deliverLocal(k, dev, iface, packet, frame, broadcast, traceId);
     return;
   }
+  const payload = packet.payload;
+  if (payload.kind === 'udp' && mem.udp.get(payload.dstPort)?.acceptAny && frame.dstMac === iface.mac) {
+    // e.g. a DHCP client that is offered an address it does not own yet
+    deliverLocal(k, dev, iface, packet, frame, false, traceId);
+    return;
+  }
   if (!dev.config.ipRouting) {
-    const payload = packet.payload;
-    if (payload.kind === 'udp' && mem.udp.get(payload.dstPort)?.acceptAny && frame.dstMac === iface.mac) {
-      deliverLocal(k, dev, iface, packet, frame, false, traceId);
-      return;
-    }
     k.drop(dev, iface.port, 'not-for-me', `${packet.dst} is not an address of this device and IP routing is off`, frame);
     return;
   }

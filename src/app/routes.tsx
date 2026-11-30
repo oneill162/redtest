@@ -16,7 +16,7 @@ export interface RouteDef {
   description: string;
   /** lucide-react icon name. */
   icon: string;
-  /** Shown in the mobile bottom bar (max 5); the rest go under "Más". */
+  /** Shown in the mobile bottom bar (the first 4 flagged); the rest go under "Más". */
   primary: boolean;
   component: LazyExoticComponent<ComponentType<FeatureProps>>;
 }
@@ -64,7 +64,7 @@ export const ROUTES: RouteDef[] = [
     label: 'Ensamblaje',
     description: 'Arma servidores, monta el rack y prepara el cableado.',
     icon: 'Wrench',
-    primary: true,
+    primary: false,
     component: lazy(() => import('@/features/assembly')),
   },
   {
@@ -96,8 +96,21 @@ export const ROUTES: RouteDef[] = [
   },
 ];
 
+/** Routes reachable by URL but not listed in navigation (living UI reference). */
+export const HIDDEN_ROUTES: RouteDef[] = [
+  {
+    id: 'ui-kit',
+    base: '_ui',
+    label: 'UI kit',
+    description: 'Referencia viva de todos los componentes.',
+    icon: 'LayoutGrid',
+    primary: false,
+    component: lazy(() => import('./kitchen')),
+  },
+];
+
 export function matchRoute(segments: string[]): { route: RouteDef; path: string[] } {
   const base = segments[0] ?? '';
-  const route = ROUTES.find((r) => r.base === base) ?? ROUTES[0];
+  const route = [...ROUTES, ...HIDDEN_ROUTES].find((r) => r.base === base) ?? ROUTES[0];
   return { route, path: route.base === '' ? segments : segments.slice(1) };
 }
