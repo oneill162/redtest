@@ -114,3 +114,7 @@
 .qdot.no { background: var(--color-danger); }
 .qdot.cur { border-color: var(--color-primary); border-width: 2px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.swatch.data { background: var(--color-info-soft); }
+.swatch.parity { background: var(--color-warning-soft); }
+.swatch.mirror { background: var(--color-success-soft); }
+.swatch.spare { background: var(--color-neutral-soft); }
