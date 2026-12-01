@@ -70,7 +70,8 @@ function ssCmd(ctx: CommandContext): number {
       rows.push(row);
     }
   }
-  const widths = rows[0].map((_, c) => Math.max(...rows.map((r) => (r[c] ?? '').length)));
+  const minimum = [5, 6, 6, 6];
+  const widths = rows[0].map((_, c) => Math.max(minimum[c] ?? 0, ...rows.map((r) => (r[c] ?? '').length)));
   for (const r of rows) {
     const cells = r.map((c, i) => (i === 4 || i === 5 ? c.padStart(widths[i]) : i === r.length - 1 ? c : padR(c, widths[i])));
     ctx.stdout.print(cells.join(' ').trimEnd());
@@ -107,7 +108,7 @@ function netstatCmd(ctx: CommandContext): number {
     ctx.stdout.print('Kernel IP routing table');
     ctx.stdout.print('Destination     Gateway         Genmask         Flags   MSS Window  irtt Iface');
     for (const r of mainRoutes(ctx.host)) {
-      ctx.stdout.print(`${padR(r.network, 16)}${padR(r.nextHop ?? '0.0.0.0', 16)}${padR(r.mask, 16)}${padR(r.nextHop ? 'UG' : 'U', 8)}${'0'.padStart(3)} ${padR('0', 7)}${'0'.padStart(4)} ${r.interface ?? ''}`);
+      ctx.stdout.print(`${padR(r.network, 16)}${padR(r.nextHop ?? '0.0.0.0', 16)}${padR(r.mask, 16)}${padR(r.nextHop ? 'UG' : 'U', 6)}${'0'.padStart(5)} ${padR('0', 6)}  ${'0'.padStart(4)} ${r.interface ?? ''}`);
     }
     return 0;
   }
@@ -125,7 +126,7 @@ function netstatCmd(ctx: CommandContext): number {
   for (const l of list) {
     const local = `${l.local.replace('%lo', '')}:${l.port}`;
     const prog = f.has('p') ? (ctx.isRoot ? `${l.pid}/${l.proc}` : '-') : '';
-    ctx.stdout.print(`${padR(l.proto, 5)} ${'0'.padStart(6)} ${'0'.padStart(6)} ${padR(local, 23)} ${padR('0.0.0.0:*', 23)} ${padR(l.proto === 'tcp' ? 'LISTEN' : '', 11)} ${padR(prog, 19)}`);
+    ctx.stdout.print(`${padR(l.proto, 5)} ${'0'.padStart(6)} ${'0'.padStart(6)} ${padR(local, 23)} ${padR('0.0.0.0:*', 23)} ${padR(l.proto === 'tcp' ? 'LISTEN' : '', 11)} ${padR(prog, 20)}`);
   }
   return 0;
 }

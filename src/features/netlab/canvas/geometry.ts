@@ -58,14 +58,17 @@ export interface LinkGeometryOptions {
   orientation?: 1 | -1;
   halfWidth?: number;
   halfHeight?: number;
+  /** Extent of the node below its centre (icon box + hostname label). */
+  halfDown?: number;
   gap?: number;
 }
 
 /**
  * Point where the ray from `centre` towards `toward` leaves the box (halfW × halfH) around `centre`,
  * pushed `gap` further out. When both points coincide the ray goes right.
+ * `halfDown` is the extent below the centre when it differs from the one above (the hostname label hangs there).
  */
-export function exitPoint(centre: Point, toward: Point, halfW: number, halfH: number, gap = 0): Point {
+export function exitPoint(centre: Point, toward: Point, halfW: number, halfH: number, gap = 0, halfDown: number = halfH): Point {
   let dx = toward.x - centre.x;
   let dy = toward.y - centre.y;
   const len = Math.hypot(dx, dy);
@@ -77,7 +80,7 @@ export function exitPoint(centre: Point, toward: Point, halfW: number, halfH: nu
     dy /= len;
   }
   const tx = Math.abs(dx) > 1e-9 ? halfW / Math.abs(dx) : Number.POSITIVE_INFINITY;
-  const ty = Math.abs(dy) > 1e-9 ? halfH / Math.abs(dy) : Number.POSITIVE_INFINITY;
+  const ty = Math.abs(dy) > 1e-9 ? (dy > 0 ? halfDown : halfH) / Math.abs(dy) : Number.POSITIVE_INFINITY;
   const t = Math.min(tx, ty) + gap;
   return { x: centre.x + dx * t, y: centre.y + dy * t };
 }
@@ -91,6 +94,7 @@ export function parallelOffset(index: number, count: number, spacing: number = P
 /** Geometry of the link between two device centres. */
 export function linkGeometry(centreA: Point, centreB: Point, options: LinkGeometryOptions = {}): LinkGeometry {
   const { index = 0, count = 1, orientation = 1, halfWidth = NODE.width / 2, halfHeight = NODE.height / 2, gap = LINK_GAP } = options;
+  const halfDown = options.halfDown ?? halfHeight + NODE_LABEL_HEIGHT;
 
   let dx = centreB.x - centreA.x;
   let dy = centreB.y - centreA.y;
@@ -108,8 +112,8 @@ export function linkGeometry(centreA: Point, centreB: Point, options: LinkGeomet
   const shiftedA = { x: centreA.x + side.x * offset, y: centreA.y + side.y * offset };
   const shiftedB = { x: centreB.x + side.x * offset, y: centreB.y + side.y * offset };
 
-  let a = exitPoint(centreA, { x: centreA.x + dx, y: centreA.y + dy }, halfWidth, halfHeight, gap);
-  let b = exitPoint(centreB, { x: centreB.x - dx, y: centreB.y - dy }, halfWidth, halfHeight, gap);
+  let a = exitPoint(centreA, { x: centreA.x + dx, y: centreA.y + dy }, halfWidth, halfHeight, gap, halfDown);
+  let b = exitPoint(centreB, { x: centreB.x - dx, y: centreB.y - dy }, halfWidth, halfHeight, gap, halfDown);
   a = { x: a.x + side.x * offset, y: a.y + side.y * offset };
   b = { x: b.x + side.x * offset, y: b.y + side.y * offset };
 
@@ -199,18 +203,39 @@ export function contentBounds(positions: readonly Point[]): Box | null {
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
 }
 
+/** True when a device at `p` would touch (icon, label or tap area) a device at `q`. */
+export function nodesClash(p: Point, q: Point, margin = 12): boolean {
+  return Math.abs(p.x - q.x) < NODE.width + margin && Math.abs(p.y - q.y) < NODE.height + NODE_LABEL_HEIGHT + margin;
+}
+
+const RING: readonly Point[] = [
+  { x: 1, y: 0 },
+  { x: 0, y: 1 },
+  { x: -1, y: 0 },
+  { x: 0, y: -1 },
+  { x: 1, y: 1 },
+  { x: -1, y: 1 },
+  { x: 1, y: -1 },
+  { x: -1, y: -1 },
+];
+
 /**
- * A free spot near `wanted` for a new device: steps diagonally while another device sits (almost) on the same place,
- * so repeated "add at the centre" does not stack devices on top of each other.
+ * A free spot near `wanted` for a new device: the wanted point itself when nothing is there, otherwise the nearest
+ * free place on growing rings around it, so repeated "add at the centre" never stacks devices on top of each other.
  */
-export function freeSpot(wanted: Point, occupied: readonly Point[], step = 36, maxTries = 24): Point {
-  let candidate = { x: Math.round(wanted.x), y: Math.round(wanted.y) };
-  for (let i = 0; i < maxTries; i++) {
-    const clash = occupied.some((p) => Math.abs(p.x - candidate.x) < NODE.width * 0.6 && Math.abs(p.y - candidate.y) < NODE.height * 0.6);
-    if (!clash) return candidate;
-    candidate = { x: candidate.x + step, y: candidate.y + step };
+export function freeSpot(wanted: Point, occupied: readonly Point[], maxRings = 8): Point {
+  const origin = { x: Math.round(wanted.x), y: Math.round(wanted.y) };
+  const free = (candidate: Point) => !occupied.some((p) => nodesClash(candidate, p));
+  if (free(origin)) return origin;
+  const stepX = NODE.width + 24;
+  const stepY = NODE.height + NODE_LABEL_HEIGHT + 24;
+  for (let ring = 1; ring <= maxRings; ring++) {
+    for (const direction of RING) {
+      const candidate = { x: origin.x + direction.x * stepX * ring, y: origin.y + direction.y * stepY * ring };
+      if (free(candidate)) return candidate;
+    }
   }
-  return candidate;
+  return { x: origin.x + stepX * (maxRings + 1), y: origin.y };
 }
 
 /** Rounds a world position to whole units (positions are saved with the network). */

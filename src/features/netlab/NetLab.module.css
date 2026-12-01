@@ -1,0 +1,30 @@
+/* The workspace fills whatever its host gives it (the app shell's main area, or a sized box). */
+.host {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+
+.workspace {
+  /* Tablets dock the panel at the bottom: give it a bit more room than the default. */
+  --panel-height: calc(var(--panel-width) * 1.05);
+}
+
+.dockTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  /* The kit pads the title row; the close button should not make it taller. */
+  margin: calc(var(--space-1) * -1) calc(var(--space-1) * -1) calc(var(--space-1) * -1) 0;
+}
+
+.dockTitleText {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}

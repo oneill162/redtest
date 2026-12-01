@@ -97,8 +97,8 @@ describe('estimatePower', () => {
     expect(p.lines[0]?.source).toBe('platform');
     expect(p.idleW).toBeLessThan(p.typicalW);
     expect(p.typicalW).toBeLessThan(p.peakW);
-    // 28 board + 65 CPU + 2×4 DIMM + 4 fans... computed by hand: see catalog
-    expect(p.peakW).toBeCloseTo(28 + 65 + 8 + 8 + 8.5 + 3, 0); // board + CPU + 2 DIMM(4 W) + 2 fans(4 W) + HDD + ... see below
+    // by hand: board 28 + CPU 65 + 2 DIMM × 4 + 2 fans × 4 + one 4 TB HDD at 8.5 W
+    expect(p.peakW).toBeCloseTo(28 + 65 + 8 + 8 + 8.5, 1);
   });
   it('wall power and heat follow the efficiency of the weakest PSU', () => {
     const p = estimatePower(tower());

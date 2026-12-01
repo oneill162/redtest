@@ -16,7 +16,7 @@ import { DeviceNode } from './DeviceNode';
 import { contentBounds, NODE, pairSlots } from './geometry';
 import { Legend } from './Legend';
 import { LinkLine } from './LinkLine';
-import { EmptyHint, FlowBanner, InspectCard, SelectionBar, StepBanner, StormNotice } from './Overlays';
+import { EmptyHint, InspectCard, StormNotice } from './Overlays';
 import styles from './Canvas.module.css';
 
 export interface CanvasProps {
@@ -47,7 +47,6 @@ export function Canvas({ registerView, insetBottom, overlay }: CanvasProps) {
 
   const tool = useUi((s) => s.tool);
   const placing = useUi((s) => s.pendingModelId !== null || s.moving !== null);
-  const hasFlow = useUi((s) => s.moving !== null || s.pendingModelId !== null || s.tool === 'cable' || s.tool === 'delete' || s.tool === 'power');
   const legendOpen = useUi((s) => s.legendOpen);
   const setLegendOpen = useUi((s) => s.setLegendOpen);
 
@@ -168,8 +167,6 @@ export function Canvas({ registerView, insetBottom, overlay }: CanvasProps) {
       {deviceIds.length === 0 && <EmptyHint />}
 
       <div className={styles.overlayTop}>
-        {hasFlow ? <FlowBanner /> : <SelectionBar />}
-        <StepBanner />
         <StormNotice />
         <InspectCard />
       </div>

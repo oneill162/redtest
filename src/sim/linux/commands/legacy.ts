@@ -297,9 +297,8 @@ function arpCmd(ctx: CommandContext): number {
     }
     return 0;
   }
-  const w = [25, 8, 20, 16];
-  ctx.stdout.print(`${padR('Address', w[0])}${padR('HWtype', w[1])}${padR('HWaddress', w[2])}${padR('Flags Mask', w[3])}Iface`);
-  for (const e of entries) ctx.stdout.print(`${padR(e.ip, w[0])}${padR('ether', w[1])}${padR(e.mac, w[2])}${padR('C', w[3])}${e.interface}`);
+  ctx.stdout.print(`${padR('Address', 25)}${padR('HWtype', 8)}${padR('HWaddress', 20)}${padR('Flags', 6)}${padR('Mask', 16)}Iface`);
+  for (const e of entries) ctx.stdout.print(`${padR(e.ip, 25)}${padR('ether', 8)}${padR(e.mac, 20)}${padR('C', 6)}${padR('', 16)}${e.interface}`);
   return 0;
 }
 

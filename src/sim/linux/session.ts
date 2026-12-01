@@ -28,6 +28,8 @@ export class LinuxSession implements ShellSession {
   private attempts = 0;
   private readonly remote: boolean;
   private readonly sshStyle: boolean;
+  /** True when the login ended because the credentials were refused (ssh then exits with 255). */
+  denied = false;
   private listeners = new Set<() => void>();
   private unsubscribe: (() => void) | undefined;
 
@@ -162,6 +164,7 @@ export class LinuxSession implements ShellSession {
     this.attempts++;
     if (this.attempts >= MAX_ATTEMPTS) {
       this.state = 'closed';
+      this.denied = true;
       if (this.sshStyle) io.print(`${name}@${this.addressText()}: Permission denied (publickey,password).`);
       else io.print('Login incorrect');
       return;
@@ -201,7 +204,7 @@ export class LinuxSession implements ShellSession {
     const argv = lastSep >= 0 ? words.slice(lastSep + 1) : words;
     if (argv.length === 0) {
       const names = commandNames().filter((n) => n.startsWith(current) && !getCommand(n)?.hidden);
-      return finish(line, before, current, names, true);
+      return finish(before, current, names, true);
     }
     let cmdName = argv[0];
     let args = argv;
@@ -212,7 +215,7 @@ export class LinuxSession implements ShellSession {
         args = rest;
       } else {
         const names = commandNames().filter((n) => n.startsWith(current) && !getCommand(n)?.hidden);
-        return finish(line, before, current, names, true);
+        return finish(before, current, names, true);
       }
     }
     const command = getCommand(cmdName);
@@ -221,7 +224,7 @@ export class LinuxSession implements ShellSession {
     const port = getFilesystemPort();
     if (port?.completePath && current !== '' && /[./~]/.test(current)) candidates = candidates.concat(port.completePath(sh.handle(), current));
     candidates = [...new Set(candidates.filter((c) => c.startsWith(current)))].sort();
-    return finish(line, before, current, candidates, !candidates.some((c) => c.endsWith('/')));
+    return finish(before, current, candidates, !candidates.some((c) => c.endsWith('/')));
   }
 
   interrupt(): void {
@@ -239,7 +242,7 @@ export class LinuxSession implements ShellSession {
   }
 }
 
-function finish(line: string, before: string, current: string, candidates: string[], addSpace: boolean): Completion {
+function finish(before: string, current: string, candidates: string[], addSpace: boolean): Completion {
   if (candidates.length === 0) return { candidates: [] };
   if (candidates.length === 1) return { line: `${before}${candidates[0]}${addSpace ? ' ' : ''}`, candidates };
   let prefix = candidates[0];

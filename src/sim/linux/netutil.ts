@@ -50,7 +50,7 @@ export function listIfaces(host: HostAdapter): IfaceView[] {
     if (cfg.kind === 'loopback') continue;
     const rt = dev.runtime.interfaces[cfg.name];
     const port = dev.runtime.ports[cfg.name] ?? dev.runtime.ports[cfg.name.split('.')[0]];
-    const ip = rt?.ipv4 ?? cfg.ipv4;
+    const ip = rt ? rt.ipv4 : cfg.ipv4;
     const mac = rt?.mac ?? port?.mac ?? dev.baseMac;
     const adminUp = rt ? !rt.adminDown : !cfg.shutdown;
     const dhcp = dev.runtime.dhcpClients[cfg.name];
@@ -100,7 +100,7 @@ export function stateOf(i: IfaceView): 'UP' | 'DOWN' | 'UNKNOWN' {
 }
 
 export function broadcastAddress(i: IfaceView): string | undefined {
-  return i.address && i.mask && (i.prefix ?? 32) < 31 ? broadcastOf(i.address, i.mask) : undefined;
+  return !i.loopback && i.address && i.mask && (i.prefix ?? 32) < 31 ? broadcastOf(i.address, i.mask) : undefined;
 }
 
 /** Routes the way `ip route` lists them: no `local` routes, sorted, default first. */

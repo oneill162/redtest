@@ -87,6 +87,6 @@ export function groupName(os: Readonly<LinuxOsState>, gid: number): string {
   return os.groups.find((g) => g.gid === gid)?.name ?? String(gid);
 }
 
-export function isSudoer(os: Readonly<LinuxOsState>, user: LinuxUser): boolean {
+export function isSudoer(_os: Readonly<LinuxOsState>, user: LinuxUser): boolean {
   return user.uid === 0 || user.groups.includes('sudo') || user.groups.includes('admin');
 }

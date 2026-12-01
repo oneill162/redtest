@@ -451,10 +451,7 @@ export class LinuxShell {
       const code = await command.run(ctx);
       return typeof code === 'number' ? code : 0;
     } catch (e) {
-      if (e instanceof ShellInterrupt) {
-        env.stderr.write('^C\n');
-        return 130;
-      }
+      if (e instanceof ShellInterrupt) return 130;
       throw e;
     }
   }

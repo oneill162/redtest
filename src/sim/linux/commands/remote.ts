@@ -1,6 +1,5 @@
 /** Remote access: nc, telnet, ssh, screen/minicom (serial console). */
 import { ShellInterrupt, type ShellSession } from '@/shell/types';
-import { isValidIpv4 } from '@/lib/ipv4';
 import type { TcpProbeResult } from '../../api';
 import { fingerprint } from '../fmt';
 import { sourceAddressFor } from '../netutil';
@@ -294,11 +293,9 @@ async function sshCmd(ctx: CommandContext): Promise<number> {
   const keyName = port === 22 ? address : `[${address}]:${port}`;
   if (!known.includes(keyName)) {
     if (strict) {
-      const label = hostText === address ? address : `${hostText},${address}`;
       ctx.stdout.print(`The authenticity of host '${hostText === address ? `${address} (${address})` : `${hostText} (${address})`}' can't be established.`);
       ctx.stdout.print(`ED25519 key fingerprint is ${fingerprint(remote.baseMac)}.`);
       ctx.stdout.print('This key is not known by any other names');
-      void label;
       let answer = '';
       for (;;) {
         answer = (await ctx.io.readLine({ prompt: 'Are you sure you want to continue connecting (yes/no/[fingerprint])? ' })).trim();
@@ -323,9 +320,7 @@ async function sshCmd(ctx: CommandContext): Promise<number> {
   }
   const outcome = await proxySession(ctx, session, { mode: 'ssh', user, hostLabel: hostText, command: command.length ? command.join(' ') : undefined });
   if (outcome === 'aborted') return 255;
-  if (isClosed(session) && !command.length) {
-    // distinguish "Permission denied" (never authenticated) from a normal logout by the closed state text already printed
-  }
+  if ((session as ShellSession & { denied?: boolean }).denied) return 255;
   ctx.stdout.print(`Connection to ${hostText} closed.`);
   return 0;
 }

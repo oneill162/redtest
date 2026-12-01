@@ -58,7 +58,7 @@ export function SimTime({ precision }: { precision: 1 | 3 }) {
   );
 }
 
-export function NetToolbar({ extras }: { extras?: ReactNode }) {
+export function NetToolbar({ extras, panelToggle }: { extras?: ReactNode; panelToggle?: ReactNode }) {
   const { permissions, actions, store, breakpoint } = useNetLab();
   const tool = useUi((s) => s.tool);
   const mode = useUi((s) => s.animMode);
@@ -131,6 +131,7 @@ export function NetToolbar({ extras }: { extras?: ReactNode }) {
         <SimTime precision={3} />
         <Spacer />
         {extras}
+        {panelToggle}
       </Toolbar>
     );
   }
@@ -139,10 +140,11 @@ export function NetToolbar({ extras }: { extras?: ReactNode }) {
       <Toolbar aria-label="Herramientas de la red" dense>
         {tools}
         <Spacer />
-        <SimTime precision={phone ? 1 : 3} />
+        {panelToggle}
       </Toolbar>
       <Toolbar aria-label="Simulación" dense className={styles.secondRow}>
         {simulation}
+        <SimTime precision={phone ? 1 : 3} />
         <Spacer />
         {extras}
       </Toolbar>

@@ -1,5 +1,5 @@
 /** `ip` (iproute2): addr, link, route, neigh. */
-import { inSubnet, isValidIpv4, maskToPrefix, networkAddress, parseCidr, prefixToMask } from '@/lib/ipv4';
+import { inSubnet, isValidIpv4, networkAddress, parseCidr } from '@/lib/ipv4';
 import { ensureInterface } from '../../core/builder';
 import { padR } from '../fmt';
 import { broadcastAddress, flagsOf, ifaceNames, listIfaces, lookupRoute, mainRoutes, routeLine, sourceAddressFor, stateOf, type IfaceView } from '../netutil';
@@ -38,7 +38,7 @@ function addrBlock(i: IfaceView, o: Opts): string[] {
   if (!o.family4 && (i.loopback || (i.adminUp && i.carrier))) {
     if (o.oneline) lines.push(`${i.index}: ${padR(i.name, 8)}inet6 ${i.linkLocal6}/${i.loopback ? 128 : 64} scope ${i.loopback ? 'host' : 'link'} \\       valid_lft forever preferred_lft forever`);
     else {
-      lines.push(`    inet6 ${i.linkLocal6}/${i.loopback ? 128 : 64} scope ${i.loopback ? 'host' : 'link'} ${i.loopback ? '' : ''}`);
+      lines.push(`    inet6 ${i.linkLocal6}/${i.loopback ? 128 : 64} scope ${i.loopback ? 'host' : 'link'} `);
       lines.push('       valid_lft forever preferred_lft forever');
     }
   }
@@ -48,7 +48,7 @@ function addrBlock(i: IfaceView, o: Opts): string[] {
 function linkHeader(i: IfaceView): string[] {
   const name = i.parent ? `${i.name}@${i.parent}` : i.name;
   return [
-    `${i.index}: ${name}: <${flagsOf(i)}> mtu ${i.mtu} qdisc ${qdiscOf(i)} state ${stateOf(i)} mode DEFAULT group default qlen ${i.loopback ? 1000 : 1000}`.replace(' mode DEFAULT', ''),
+    `${i.index}: ${name}: <${flagsOf(i)}> mtu ${i.mtu} qdisc ${qdiscOf(i)} state ${stateOf(i)} group default qlen 1000`,
     i.loopback ? `    link/loopback ${i.mac} brd 00:00:00:00:00:00` : `    link/ether ${i.mac} brd ff:ff:ff:ff:ff:ff`,
   ];
 }
@@ -89,12 +89,10 @@ function showAddr(ctx: CommandContext, args: string[], o: Opts): number {
       const addrs: string[] = [];
       if (i.address) addrs.push(`${i.address}/${i.prefix}`);
       if (!o.family4 && (i.loopback || (i.adminUp && i.carrier))) addrs.push(`${i.linkLocal6}/${i.loopback ? 128 : 64}`);
-      ctx.stdout.print(briefLine(i.name, stateOf(i), addrs.length ? `${addrs.join(' ')} ` : ''));
+      ctx.stdout.print(briefLine(i.parent ? `${i.name}@${i.parent}` : i.name, stateOf(i), addrs.length ? `${addrs.join(' ')} ` : ''));
       continue;
     }
     if (o.oneline) {
-      const head = `${i.index}: ${padR(i.name, 8)}`;
-      void head;
       for (const l of addrBlock(i, o)) ctx.stdout.print(l);
       continue;
     }
@@ -121,7 +119,7 @@ function showLink(ctx: CommandContext, args: string[], o: Opts): number {
   }
   for (const i of list) {
     if (o.brief) {
-      ctx.stdout.print(`${briefLine(i.name, stateOf(i), `${i.mac} <${flagsOf(i)}> `)}`);
+      ctx.stdout.print(briefLine(i.parent ? `${i.name}@${i.parent}` : i.name, stateOf(i), `${i.mac} <${flagsOf(i)}> `));
       continue;
     }
     for (const l of linkHeader(i)) ctx.stdout.print(l);
@@ -145,14 +143,13 @@ function parseAddrArg(ctx: CommandContext, text: string): { address: string; mas
   return c;
 }
 
-function devArg(ctx: CommandContext, args: string[]): { dev?: string; rest: string[] } {
+function devArg(_ctx: CommandContext, args: string[]): { dev?: string; rest: string[] } {
   const rest: string[] = [];
   let dev: string | undefined;
   for (let k = 0; k < args.length; k++) {
     if (args[k] === 'dev') dev = args[++k];
     else rest.push(args[k]);
   }
-  void ctx;
   return { dev, rest };
 }
 
@@ -620,5 +617,3 @@ EJEMPLOS
   },
 });
 
-void maskToPrefix;
-void prefixToMask;

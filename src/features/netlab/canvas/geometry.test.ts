@@ -9,6 +9,7 @@ import {
   linkGeometry,
   NODE,
   NODE_LABEL_HEIGHT,
+  nodesClash,
   pairSlots,
   PARALLEL_SPACING,
   parallelOffset,
@@ -33,6 +34,11 @@ describe('exitPoint', () => {
     expect(p.x - 10).toBeCloseTo(HH);
     const far = exitPoint({ x: 10, y: 10 }, { x: 110, y: 110 }, HW, HH, 10);
     expect(Math.hypot(far.x - p.x, far.y - p.y)).toBeCloseTo(10);
+  });
+
+  it('uses a longer extent downwards when asked (hostname label)', () => {
+    expect(exitPoint({ x: 0, y: 0 }, { x: 0, y: 100 }, HW, HH, 0, HH + 20)).toEqual({ x: 0, y: HH + 20 });
+    expect(exitPoint({ x: 0, y: 0 }, { x: 0, y: -100 }, HW, HH, 0, HH + 20)).toEqual({ x: 0, y: -HH });
   });
 
   it('falls back to the right when both points coincide', () => {
@@ -77,7 +83,11 @@ describe('linkGeometry', () => {
     const up = linkGeometry({ x: 0, y: 300 }, { x: 0, y: 0 });
     expect(down.normal).toEqual({ x: -1, y: 0 });
     expect(up.normal.x).toBeCloseTo(-1);
-    expect(down.a).toEqual({ x: 0, y: HH + LINK_GAP });
+    // Leaving downwards the link starts below the hostname label; arriving from above it stops at the icon box.
+    expect(down.a).toEqual({ x: 0, y: HH + NODE_LABEL_HEIGHT + LINK_GAP });
+    expect(down.b).toEqual({ x: 0, y: 300 - HH - LINK_GAP });
+    expect(up.a).toEqual({ x: 0, y: 300 - HH - LINK_GAP });
+    expect(up.b.y).toBeCloseTo(HH + NODE_LABEL_HEIGHT + LINK_GAP);
   });
 
   it('pulls the labels in when the link is short', () => {
@@ -158,11 +168,23 @@ describe('freeSpot', () => {
     expect(freeSpot({ x: 10.4, y: 20.6 }, [])).toEqual({ x: 10, y: 21 });
   });
 
-  it('steps away from occupied places', () => {
-    const spot = freeSpot({ x: 0, y: 0 }, [
+  it('moves to the nearest free place around an occupied one', () => {
+    const occupied = [
       { x: 0, y: 0 },
-      { x: 36, y: 36 },
-    ]);
-    expect(spot).toEqual({ x: 72, y: 72 });
+      { x: NODE.width + 24, y: 0 },
+    ];
+    const spot = freeSpot({ x: 10, y: 5 }, occupied);
+    expect(occupied.some((p) => nodesClash(spot, p))).toBe(false);
+    // right is taken, so it goes below
+    expect(spot).toEqual({ x: 10, y: 5 + NODE.height + NODE_LABEL_HEIGHT + 24 });
+  });
+
+  it('never returns a place that touches another device', () => {
+    const occupied: { x: number; y: number }[] = [];
+    for (let i = 0; i < 12; i++) {
+      const spot = freeSpot({ x: 100, y: 100 }, occupied);
+      expect(occupied.some((p) => nodesClash(spot, p))).toBe(false);
+      occupied.push(spot);
+    }
   });
 });

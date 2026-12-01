@@ -110,10 +110,12 @@ export const DeviceNode = memo(function DeviceNode({ id, getScale }: DeviceNodeP
         height={NODE.height + NODE_LABEL_HEIGHT + HIT_PAD * 2}
       />
       <DeviceIcon kind={node.kind} />
-      <g className={styles.powerBadge} transform={`translate(${NODE.width / 2 - 4} ${-NODE.height / 2 + 2})`}>
-        <circle r={7} className={styles.powerBadgeDisc} />
-        {node.powered ? <path d="M0-4v4M-3-2a4 4 0 1 0 6 0" className={styles.powerBadgeGlyph} /> : <path d="M-3-3l6 6M3-3l-6 6" className={styles.powerBadgeGlyph} />}
-      </g>
+      {!node.powered && (
+        <g className={styles.powerBadge} transform={`translate(${NODE.width / 2 - 6} ${-NODE.height / 2 + 4})`}>
+          <circle r={8} className={styles.powerBadgeDisc} />
+          <path d="M0-4.5v4M-3-2.5a4.2 4.2 0 1 0 6 0" className={styles.powerBadgeGlyph} />
+        </g>
+      )}
       <text className={styles.nodeLabel} y={NODE.height / 2 + 14}>
         {node.hostname}
       </text>

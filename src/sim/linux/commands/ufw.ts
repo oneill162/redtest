@@ -201,6 +201,20 @@ async function ufwCmd(ctx: CommandContext): Promise<number> {
     ctx.stdout.print('Usage: ufw COMMAND');
     return 1;
   }
+  const initKey = 'ufwInit';
+  if (!(ctx.os.get().extensions ?? {})[initKey]) {
+    // First use: ufw's factory defaults are "deny incoming, allow outgoing" (the simulator's blank config says allow).
+    const blank = ctx.host.device().config.firewall;
+    if (!blank.enabled && blank.rules.length === 0) {
+      ctx.host.configure((cfg) => {
+        cfg.firewall.defaultIncoming = 'deny';
+        cfg.firewall.defaultOutgoing = 'allow';
+      });
+    }
+    ctx.os.update((s) => {
+      (s.extensions ??= {})[initKey] = true;
+    });
+  }
   const fw0 = ctx.host.device().config.firewall;
   const update = (m: (fw: HostFirewallConfig) => void): void => ctx.host.configure((cfg) => m(cfg.firewall));
   switch (sub) {

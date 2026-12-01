@@ -1,6 +1,6 @@
 /** ping, traceroute, tracepath. */
 import { isValidIpv4 } from '@/lib/ipv4';
-import type { PingProbe } from '../../api';
+import type { PingProbe, PingResult, SimTask } from '../../api';
 import { rtt3, secondsToMs } from '../fmt';
 import { listIfaces, sourceAddressFor } from '../netutil';
 import { registerCommand } from '../registry';
@@ -107,19 +107,18 @@ async function pingCmd(ctx: CommandContext): Promise<number> {
     return 2;
   }
   const address = resolved.address;
-  const label = isValidIpv4(target) ? address : `${target} (${address})`;
   const shown = isValidIpv4(target) ? address : `${target} (${address})`;
-  ctx.stdout.print(`PING ${isValidIpv4(target) ? `${address} (${address})` : `${target} (${address})`} ${size}(${size + 28}) bytes of data.`);
-  void label;
+  ctx.stdout.print(`PING ${isValidIpv4(target) ? `${address} (${address})` : shown} ${size}(${size + 28}) bytes of data.`);
 
   const t0 = ctx.host.now();
   let aborted = false;
   let fatal = false;
+  let task: SimTask<PingResult> | undefined;
   let errors = 0;
   const rtts: number[] = [];
   let lastReplied = false;
   let lastRtt = 0;
-  const task = ctx.host.ping(address, {
+  task = ctx.host.ping(address, {
     count: Number.isFinite(count) ? count : 10_000,
     intervalMs,
     timeoutMs,
@@ -146,7 +145,7 @@ async function pingCmd(ctx: CommandContext): Promise<number> {
           if (p.seq === 1) {
             fatal = true;
             ctx.stderr.print('ping: connect: Network is unreachable');
-            task.cancel();
+            task?.cancel();
           } else {
             errors++;
             ctx.stdout.print(`From ${sourceAddressFor(ctx.host, undefined) ?? address} icmp_seq=${p.seq} Destination Net Unreachable`);
@@ -161,23 +160,24 @@ async function pingCmd(ctx: CommandContext): Promise<number> {
       }
     },
   });
+  if (fatal) task.cancel();
+  const started = task;
   const onAbort = (): void => {
     aborted = true;
-    task.cancel();
+    started.cancel();
   };
   ctx.signal.addEventListener('abort', onAbort);
   const unregister = ctx.shell.onInterrupt(onAbort);
-  const result = await task.promise;
+  const result = await started.promise;
   unregister();
   ctx.signal.removeEventListener('abort', onAbort);
   if (fatal) return 2;
-  if (aborted) ctx.stdout.write('\n');
 
   const sent = result.sent;
   const received = result.received;
   const loss = sent === 0 ? 0 : Math.floor(((sent - received) * 100) / sent);
   const time = aborted || !Number.isFinite(count) ? ctx.host.now() - t0 : Math.round((sent - 1) * intervalMs + (lastReplied ? lastRtt : 0));
-  ctx.stdout.print('');
+  if (!aborted) ctx.stdout.print('');
   ctx.stdout.print(`--- ${target} ping statistics ---`);
   ctx.stdout.print(`${sent} packets transmitted, ${received} received,${errors > 0 ? ` +${errors} errors,` : ''} ${loss}% packet loss, time ${time}ms`);
   if (rtts.length > 0) {
@@ -187,7 +187,7 @@ async function pingCmd(ctx: CommandContext): Promise<number> {
     const mdev = Math.sqrt(rtts.reduce((a, b) => a + (b - avg) ** 2, 0) / rtts.length);
     ctx.stdout.print(`rtt min/avg/max/mdev = ${min.toFixed(3)}/${avg.toFixed(3)}/${max.toFixed(3)}/${mdev.toFixed(3)} ms`);
   } else if (errors > 0) ctx.stdout.print(`pipe ${Math.min(errors, 4)}`);
-  return received > 0 ? 0 : errors > 0 && received === 0 ? 1 : 1;
+  return received > 0 ? 0 : 1;
 }
 
 registerCommand({
@@ -219,7 +219,7 @@ EJEMPLOS
   ping -c 3 -t 1 10.0.0.5
   ping servidor`,
   run: pingCmd,
-  complete: ({ argv, current, host }) => (current.startsWith('-') ? [] : [...host.device().config.hosts.map((h) => h.name), ...(argv.length ? [] : [])]),
+  complete: ({ current, host }) => (current.startsWith('-') ? [] : host.device().config.hosts.map((h) => h.name)),
 });
 
 // ───────────── traceroute

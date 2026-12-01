@@ -1,5 +1,5 @@
 /** systemctl and service, with the backend for the network services the simulator models. */
-import { dateDefault, strftime, wallClock } from '../identity';
+import { strftime, wallClock } from '../identity';
 import { getUnitBackends, registerCommand, registerUnitBackend } from '../registry';
 import type { CommandContext, UnitBackend, UnitInfo } from '../types';
 
@@ -105,7 +105,8 @@ const networkBackend: UnitBackend = {
       docs: u.docs,
       process: { name: u.proc, pid: u.pid, cmdline: u.cmdline },
     };
-    info.activeSince = rec?.activeSince ?? ctx.host.device().runtime.bootedAt;
+    if (rec?.activeSince !== undefined) info.activeSince = rec.activeSince;
+    else if (active) info.activeSince = ctx.host.device().runtime.bootedAt;
     return info;
   },
   apply(ctx, unit, action) {
@@ -123,6 +124,9 @@ const networkBackend: UnitBackend = {
     if (action === 'stop') {
       if (u.http && !unit.active) return undefined;
       ctx.host.configure((cfg) => u.setActive(cfg, false));
+      ctx.os.update((s) => {
+        s.units[u.name] = { ...s.units[u.name], activeSince: now };
+      });
       return undefined;
     }
     // start / restart
@@ -356,4 +360,3 @@ EJEMPLOS
   complete: ({ argv }) => (argv.length === 1 ? NET_UNITS.map((u) => u.name) : ['start', 'stop', 'restart', 'status']),
 });
 
-void dateDefault;

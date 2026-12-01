@@ -80,7 +80,7 @@ function interfaceBlock(model: DeviceModel, ifc: InterfaceConfig): string[] {
     if (sp.trunkNativeVlan !== 1) out.push(` switchport trunk native vlan ${sp.trunkNativeVlan}`);
     if (sp.trunkAllowedVlans !== 'all') out.push(` switchport trunk allowed vlan ${sp.trunkAllowedVlans.length ? formatVlanList(sp.trunkAllowedVlans) : 'none'}`);
     if (sp.mode === 'trunk') out.push(' switchport mode trunk');
-    else if (sp.modeExplicit || ps?.enabled) out.push(' switchport mode access');
+    else if (sp.modeExplicit || ps) out.push(' switchport mode access');
     if (ps) {
       if (ps.maximum !== 1) out.push(` switchport port-security maximum ${ps.maximum}`);
       if (ps.enabled) out.push(' switchport port-security');

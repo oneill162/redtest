@@ -72,6 +72,8 @@ export interface ClosableSession extends ShellSession {
 /** Session-level services a command may need. Batch runs (applyIosConfig, runIosCommand) use a reduced host. */
 export interface Host {
   readonly via: 'console' | 'vty';
+  /** Number of the line: 0 for the console, the vty number otherwise. */
+  readonly lineIndex: number;
   /** Remote user/address of a vty session. */
   readonly user?: string;
   readonly from?: string;

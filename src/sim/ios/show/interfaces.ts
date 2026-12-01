@@ -217,7 +217,7 @@ function switchportDetail(v: View, ifc: InterfaceConfig): string[] {
     return out;
   }
   const up = !!dev.runtime.ports[ifc.name]?.linkUp;
-  const admin = sp.mode === 'trunk' ? 'trunk' : sp.modeExplicit || sp.portSecurity?.enabled ? 'static access' : 'dynamic auto';
+  const admin = sp.mode === 'trunk' ? 'trunk' : sp.modeExplicit || sp.portSecurity ? 'static access' : 'dynamic auto';
   const oper = !up ? 'down' : sp.mode === 'trunk' ? 'trunk' : 'static access';
   const allowed = sp.trunkAllowedVlans;
   out.push(
