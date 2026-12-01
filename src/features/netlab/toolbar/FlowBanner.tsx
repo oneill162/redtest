@@ -86,15 +86,17 @@ export function FlowBanner() {
             <>Toca el primer equipo y elige uno de sus puertos.</>
           )}
         </div>
-        <div className={styles.bannerActions}>
-          <Select<CableChoice>
-            size="sm"
-            aria-label="Tipo de cable"
-            title={CABLE_HELP[cableType]}
-            options={CABLE_OPTIONS}
-            value={cableType}
-            onValueChange={(value) => store.getState().setCableType(value)}
-          />
+        <div className={`${styles.bannerActions} ${styles.bannerActionsRow}`}>
+          <div className={styles.bannerSelect}>
+            <Select<CableChoice>
+              size="sm"
+              aria-label="Tipo de cable"
+              title={CABLE_HELP[cableType]}
+              options={CABLE_OPTIONS}
+              value={cableType}
+              onValueChange={(value) => store.getState().setCableType(value)}
+            />
+          </div>
           {second && (
             <Button size="sm" onClick={() => store.getState().setCable({ stage: 'pick-a' })}>
               Atrás

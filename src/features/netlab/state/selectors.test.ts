@@ -9,6 +9,7 @@ import {
   selectDeviceNode,
   selectInterfaceRows,
   selectLink,
+  selectLinkBend,
   selectLinkIds,
   selectPortChoices,
   selectPorts,
@@ -285,5 +286,33 @@ describe('createSelectorSnapshot', () => {
     expect(read()).toBe(1); // same version: cached
     version++;
     expect(read()).toBe(2);
+  });
+});
+
+describe('selectLinkBend', () => {
+  it('is 0 for links with a free straight path', () => {
+    const sim = demo();
+    for (const id of selectLinkIds(sim)) expect(selectLinkBend(sim, id)).toBe(0);
+  });
+
+  it('bends a cable whose straight path crosses another device, and follows the devices as they move', () => {
+    const sim = demo();
+    // PC2 right below SW1, wired to the router's console: R1 — SW1 — PC2 in one column.
+    const pc2 = sim.addDevice('pc', { position: { x: 100, y: 350 } });
+    const r1 = sim.findDevice('R1')!;
+    const consolePort = sim.getModel(r1.modelId)!.ports.find((p) => p.media === 'console')!.name;
+    const pcConsole = sim.getModel(pc2.modelId)!.ports.find((p) => p.media === 'console')!.name;
+    const result = sim.connect({ deviceId: pc2.id, port: pcConsole }, { deviceId: r1.id, port: consolePort }, 'console');
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(selectLinkBend(sim, result.value.id)).not.toBe(0);
+    // the cable between R1 and SW1 is unaffected
+    expect(selectLinkBend(sim, linkAt(sim, 'R1', 'GigabitEthernet0/0'))).toBe(0);
+    sim.moveDevice(idOf(sim, 'SW1'), { x: 300, y: 200 });
+    expect(selectLinkBend(sim, result.value.id)).toBe(0);
+  });
+
+  it('is 0 for an unknown link', () => {
+    expect(selectLinkBend(demo(), 'nope')).toBe(0);
   });
 });

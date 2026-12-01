@@ -12,7 +12,8 @@ export type ModeState =
   /** `interface X` (one name), `interface range …` (several) and subinterfaces. */
   | { id: 'if'; names: string[]; range: boolean }
   | { id: 'vlan'; ids: number[] }
-  | { id: 'line'; line: 'console' | 'vty'; first: number; last: number }
+  /** `aux` exists only so that the `line aux 0` block of a pasted listing is swallowed instead of hitting another line. */
+  | { id: 'line'; line: 'console' | 'vty' | 'aux'; first: number; last: number }
   | { id: 'router'; processId: number }
   | { id: 'dhcp'; pool: string }
   | { id: 'acl'; name: string; type: 'standard' | 'extended' };
@@ -28,6 +29,8 @@ export interface Env {
   readonly cls: DeviceClass;
   readonly mode: ModeState;
   readonly privileged: boolean;
+  /** False while configuration text is being applied without a terminal (`applyIosConfig`, `runIosCommand`). */
+  readonly interactive?: boolean;
 }
 
 /** Parsed arguments of one command: named values plus flags set by the keywords that matched. */
@@ -64,9 +67,14 @@ export class Args {
 
 export type Handler = (c: Cli, a: Args) => void | Promise<void>;
 
-/** Optional extension of `ShellSession`: lets a client that proxies the session (telnet/ssh) know it ended. */
-export interface ClosableSession extends ShellSession {
-  readonly closed?: boolean;
+/** A session a telnet/ssh client proxies: `ShellSession.closed` tells the client when to detach. */
+export type ClosableSession = ShellSession;
+
+/** True once a proxied session has ended: the contract's `closed` flag, or the older `isClosed()` some shells expose. */
+export function sessionEnded(session: ShellSession): boolean {
+  if (session.closed === true) return true;
+  const legacy = (session as ShellSession & { isClosed?: () => boolean }).isClosed;
+  return typeof legacy === 'function' && legacy.call(session) === true;
 }
 
 /** Session-level services a command may need. Batch runs (applyIosConfig, runIosCommand) use a reduced host. */

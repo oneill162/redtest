@@ -12,7 +12,7 @@ import { SelectionActions } from './panel/SelectionActions';
 import { createActions, type CanvasView } from './state/actions';
 import { createLedRegistry, NetLabContext, type NetLabContextValue } from './state/context';
 import { createSessionCache } from './state/sessions';
-import { createUiStore } from './state/uiStore';
+import { createUiStore, FULL_SNAP } from './state/uiStore';
 import { useClockDriver } from './state/useSimClock';
 import { DevicePalette } from './toolbar/DevicePalette';
 import { FlowBanner, StepBanner } from './toolbar/FlowBanner';
@@ -24,6 +24,12 @@ import styles from './NetLab.module.css';
 
 /** Snap points of the phone bottom sheet (fractions of the screen): peek with the canvas visible, half, full for typing. */
 export const SHEET_SNAPS = [0.42, 0.68, 0.94];
+
+/** Width of the enlarged docked panel on desktop (the kit caps it at 60 % of the workspace): about 80 terminal columns. */
+const WIDE_PANEL_PX = 760;
+
+/** Below this viewport height the docked panel goes to the right even on tablet widths. */
+const SHORT_SCREEN_PX = 520;
 
 const NO_TABS: NetLabPanelTab[] = [];
 
@@ -107,6 +113,7 @@ export function NetLab({
   const selection = useStore(store, (s) => s.selection);
   const panelOpen = useStore(store, (s) => s.panelOpen);
   const sheetSnap = useStore(store, (s) => s.sheetSnap);
+  const panelWide = useStore(store, (s) => s.panelWide);
 
   useClockDriver(sim, running, speed, {
     onError: () => {
@@ -176,17 +183,24 @@ export function NetLab({
   const hasPanelContent = selection !== null || hasGlobalTabs;
   const showPanel = panelOpen && hasPanelContent;
 
-  // Phone: how much of the canvas the bottom sheet hides, so "fit" and "reveal" work on the visible part.
   const windowHeight = useWindowHeight();
+  // A bottom dock would leave no canvas on a short screen (a phone held sideways): dock on the right there too.
+  const dockRight = breakpoint === 'desktop' || windowHeight < SHORT_SCREEN_PX;
+
+  // Phone: how much of the canvas the bottom sheet hides, so "fit" and "reveal" work on the visible part.
   const snapFraction = SHEET_SNAPS[Math.min(sheetSnap, SHEET_SNAPS.length - 1)] ?? SHEET_SNAPS[0]!;
   const insetBottom = compact && showPanel ? Math.round(snapFraction * Math.max(0, windowHeight - readPx('--shell-bottom-inset', 0) - readPx('--space-5', 24))) : 0;
 
-  // Keep the selected device visible above the sheet.
+  // Phone: when the sheet opens, closes or changes height, a view the learner has not touched is fitted to what
+  // is left of the canvas; otherwise the selected device is kept visible above the sheet. At full height there is
+  // no canvas left to arrange.
   useEffect(() => {
-    if (!compact || !showPanel || selection?.kind !== 'device') return;
+    const view = viewRef.current;
+    if (!compact || !view || (showPanel && sheetSnap >= FULL_SNAP)) return;
+    if (view.refitIfUntouched() || !showPanel || selection?.kind !== 'device') return;
     const device = sim.getDevice(selection.id);
-    if (device) viewRef.current?.reveal(device.position);
-  }, [sim, compact, showPanel, selection, sheetSnap]);
+    if (device) view.reveal(device.position);
+  }, [sim, compact, showPanel, selection, sheetSnap, insetBottom]);
 
   const context = useMemo<NetLabContextValue>(
     () => ({ sim, store, actions, permissions: merged, revealFaults, queue, sessions, leds, breakpoint, compact }),
@@ -198,7 +212,7 @@ export function NetLab({
 
   const panelToggle = hasPanelContent ? (
     <IconButton
-      icon={compact || breakpoint === 'tablet' ? 'PanelBottom' : 'PanelRight'}
+      icon={dockRight && !compact ? 'PanelRight' : 'PanelBottom'}
       label={showPanel ? 'Ocultar el panel' : 'Mostrar el panel'}
       pressed={showPanel}
       onClick={() => store.getState().setPanelOpen(!showPanel)}
@@ -226,10 +240,20 @@ export function NetLab({
                 <PanelTitle fallback={globalLabel} />
               </span>
               <SelectionActions />
+              <IconButton
+                icon={panelWide ? 'Minimize2' : 'Maximize2'}
+                label={panelWide ? 'Reducir el panel' : 'Ampliar el panel'}
+                pressed={panelWide}
+                tooltip="bottom"
+                onClick={() => store.getState().setPanelWide(!panelWide)}
+                data-testid="panel-wide"
+              />
               <IconButton icon="X" label="Cerrar el panel" tooltip={false} onClick={closePanel} />
             </div>
           }
-          panelPosition={breakpoint === 'desktop' ? 'right' : 'bottom'}
+          panelPosition={dockRight ? 'right' : 'bottom'}
+          panelSize={panelWide ? WIDE_PANEL_PX : undefined}
+          data-panel-wide={panelWide ? '' : undefined}
           panelOpen
         >
           <Canvas registerView={registerView} insetBottom={insetBottom} overlay={canvasOverlay} />

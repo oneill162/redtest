@@ -14,6 +14,11 @@
   --panel-height: calc(var(--panel-width) * 1.05);
 }
 
+/* "Ampliar el panel" on a bottom dock: the kit caps the height at 60 % of the workspace. */
+.workspace[data-panel-wide] {
+  --panel-height: calc(var(--panel-width) * 3);
+}
+
 .dockTitle {
   display: flex;
   align-items: center;

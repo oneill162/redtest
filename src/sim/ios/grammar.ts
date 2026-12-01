@@ -269,8 +269,9 @@ function unique(entries: HelpEntry[]): HelpEntry[] {
  * Text for "?" typed at the end of `line`.
  *  - "show ?" (space before): every possible next token with its description, `<cr>` when the command is complete;
  *  - "sho?" (no space): the words that complete the one being typed.
+ * `whenComplete` entries are listed just before `<cr>` when the command may end at this point.
  */
-export function helpText(nodes: Node[], line: string, env: Env): string {
+export function helpText(nodes: Node[], line: string, env: Env, whenComplete: HelpEntry[] = []): string {
   const tokens = tokenize(line);
   const partialWord = tokens.length > 0 && !/\s$/.test(line);
   const count = partialWord ? tokens.length - 1 : tokens.length;
@@ -306,7 +307,9 @@ export function helpText(nodes: Node[], line: string, env: Env): string {
   const entries = unique(found.flatMap((s) => entriesOf(s, env)));
   const cr = found.some((s) => s.run);
   if (entries.length === 0 && !cr) return '% Unrecognized command';
-  const width = entries.reduce((w, e) => Math.max(w, e.token.length), 0);
+  // Entries that exist wherever the command could end here (the "|" of output modifiers).
+  if (cr) entries.push(...whenComplete);
+  const width = entries.reduce((w, e) => Math.max(w, e.token.length), cr ? '<cr>'.length : 0);
   const lines = entries.map((e) => `  ${e.token.padEnd(width)}  ${e.help}`.trimEnd());
   if (cr) lines.push('  <cr>');
   return lines.join('\n');

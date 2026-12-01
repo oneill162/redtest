@@ -67,7 +67,7 @@ export interface NetLabProps {
   defaultTab?: string;
   /** Extra controls at the end of the toolbar (save, reset, check…). */
   toolbarExtras?: ReactNode;
-  /** Content drawn over the top-left corner of the canvas (lab progress chip, incident timer…). */
+  /** Content drawn over the bottom-left corner of the canvas, above the phone sheet (lab progress chip, incident timer…). */
   canvasOverlay?: ReactNode;
   /** Called after the network changed, debounced. Use it to autosave `sim.serialize()`. */
   onChange?: (sim: Simulator) => void;

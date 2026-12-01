@@ -2,6 +2,7 @@
 import { ShellInterrupt } from '@/shell/types';
 import type { ShellIO, ShellSession } from '@/shell/types';
 import type { Simulator } from '../api';
+import { topology } from '../core/builder';
 import { createIosSession } from './index';
 
 export class FakeIO implements ShellIO {
@@ -110,12 +111,28 @@ export interface Seat {
   prompt(): string;
 }
 
-/** Sits at the console of `host` (hostname or id). `enable: true` goes straight to privileged EXEC. */
-export async function seat(sim: Simulator, host: string, opts: { enable?: boolean; via?: 'console' | 'vty' } = {}): Promise<Seat> {
+export interface SeatOptions {
+  /** Goes straight to privileged EXEC (types `enable`; queue the password in `answers` when one is set). */
+  enable?: boolean;
+  via?: 'console' | 'vty';
+  /** Remote user / address of a vty login. */
+  user?: string;
+  from?: string;
+  /** Answers queued before the first command (login dialogue, enable password). */
+  answers?: string[];
+}
+
+/** Sits at the console of `host` (hostname or id), or logs in remotely with `via: 'vty'`. */
+export async function seat(sim: Simulator, host: string, opts: SeatOptions = {}): Promise<Seat> {
   const dev = sim.findDevice(host);
   if (!dev) throw new Error(`Unknown device "${host}"`);
-  const session = createIosSession(sim, dev.id, opts.via ? { via: opts.via } : {});
+  const session = createIosSession(sim, dev.id, {
+    ...(opts.via ? { via: opts.via } : {}),
+    ...(opts.user !== undefined ? { user: opts.user } : {}),
+    ...(opts.from !== undefined ? { from: opts.from } : {}),
+  });
   const io = new FakeIO();
+  if (opts.answers) io.answers.push(...opts.answers);
   const s: Seat = {
     sim,
     session,
@@ -129,4 +146,55 @@ export async function seat(sim: Simulator, host: string, opts: { enable?: boolea
   };
   if (opts.enable) await s.run('enable');
   return s;
+}
+
+/** The caret line + message IOS prints for an invalid token at `column` of the command typed after `prompt`. */
+export function invalidAt(prompt: string, column: number): string {
+  return `${' '.repeat(prompt.length + column)}^\n% Invalid input detected at '^' marker.\n`;
+}
+
+/**
+ * The reference network of the suites: two VLANs on SW1 routed by R1 (router-on-a-stick), a second switch behind
+ * a trunk, a transit link to R2 and a server LAN behind it. Everything can reach everything.
+ *
+ *   PC1 (VLAN 10) ─┐                         ┌─ g0/1 10.0.0.1/30 ── 10.0.0.2/30 g0/1 ─ R2 ─ g0/0 172.16.0.1/24 ── SRV1 .10
+ *   PC2 (VLAN 20) ─┴─ SW1 ─ g0/1 ══ g0/0 ─ R1
+ *                      └─ g0/2 ══ g0/1 ─ SW2
+ */
+export function campusNetwork(): Simulator {
+  return topology()
+    .device('R1', 'router-4g')
+    .device('R2', 'router-4g')
+    .device('SW1', 'switch-24')
+    .device('SW2', 'switch-24')
+    .device('PC1', 'pc')
+    .device('PC2', 'pc')
+    .device('SRV1', 'server-1u')
+    .link('PC1:eth0', 'SW1:fa0/1')
+    .link('PC2:eth0', 'SW1:fa0/2')
+    .link('SW1:g0/1', 'R1:g0/0')
+    .link('SW1:g0/2', 'SW2:g0/1')
+    .link('R1:g0/1', 'R2:g0/1')
+    .link('R2:g0/0', 'SRV1:eth0')
+    .vlan('SW1', 10, 'VENTAS')
+    .vlan('SW1', 20, 'SOPORTE')
+    .vlan('SW2', 10, 'VENTAS')
+    .vlan('SW2', 20, 'SOPORTE')
+    .access('SW1:fa0/1', 10)
+    .access('SW1:fa0/2', 20)
+    .trunk('SW1:g0/1')
+    .trunk('SW1:g0/2')
+    .trunk('SW2:g0/1')
+    .noShutdown('R1:g0/0')
+    .subinterface('R1:g0/0.10', 10, '192.168.10.1/24')
+    .subinterface('R1:g0/0.20', 20, '192.168.20.1/24')
+    .ip('R1:g0/1', '10.0.0.1/30')
+    .ip('R2:g0/1', '10.0.0.2/30')
+    .ip('R2:g0/0', '172.16.0.1/24')
+    .ip('PC1:eth0', '192.168.10.10/24', { gateway: '192.168.10.1' })
+    .ip('PC2:eth0', '192.168.20.10/24', { gateway: '192.168.20.1' })
+    .ip('SRV1:eth0', '172.16.0.10/24', { gateway: '172.16.0.1' })
+    .route('R1', '172.16.0.0/24', '10.0.0.2')
+    .route('R2', 'default', '10.0.0.1')
+    .build();
 }

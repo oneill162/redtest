@@ -6,9 +6,9 @@
 import { useEffect, useRef } from 'react';
 import type { LinkId } from '@/sim/types';
 import styles from '../canvas/Canvas.module.css';
-import { linkGeometry, NODE, pairSlots, pointAlong, type LinkGeometry, type PairSlot } from '../canvas/geometry';
+import { linkGeometry, linkPath, NODE, pairSlots, pointAlong, type LinkGeometry, type PairSlot } from '../canvas/geometry';
 import { ledKey, useNetLab } from '../state/context';
-import { selectLinkPairs } from '../state/selectors';
+import { selectLinkBend, selectLinkPairs } from '../state/selectors';
 import { tokenMs } from '../util';
 import type { DropMark, Flight } from './queue';
 
@@ -26,7 +26,7 @@ interface FlightElements {
   /** Travelling shape (or, with reduced motion, the static label at the middle of the link). */
   shape: SVGGElement;
   /** Reduced motion only: the highlighted link. */
-  flash: SVGLineElement | null;
+  flash: SVGPathElement | null;
 }
 
 export function PacketLayer({ reducedMotion }: { reducedMotion: boolean }) {
@@ -43,8 +43,10 @@ export function PacketLayer({ reducedMotion }: { reducedMotion: boolean }) {
     const blinkMs = tokenMs('--dur-fast', 120);
     let raf = 0;
 
+    // Layout facts shared with LinkLine (parallel slots, detours), recomputed at most once per simulator version.
     let slotsVersion = -1;
     let slots = new Map<LinkId, PairSlot>();
+    const bends = new Map<LinkId, number>();
     const geometryOf = (linkId: LinkId): { geometry: LinkGeometry; aDevice: string; aPort: string } | null => {
       const link = sim.state.links[linkId];
       if (!link) return null;
@@ -53,9 +55,15 @@ export function PacketLayer({ reducedMotion }: { reducedMotion: boolean }) {
       if (!a || !b) return null;
       if (slotsVersion !== sim.version) {
         slots = pairSlots(selectLinkPairs(sim));
+        bends.clear();
         slotsVersion = sim.version;
       }
-      return { geometry: linkGeometry(a.position, b.position, slots.get(linkId)), aDevice: link.a.deviceId, aPort: link.a.port };
+      let bend = bends.get(linkId);
+      if (bend === undefined) {
+        bend = selectLinkBend(sim, linkId);
+        bends.set(linkId, bend);
+      }
+      return { geometry: linkGeometry(a.position, b.position, { ...slots.get(linkId), bend }), aDevice: link.a.deviceId, aPort: link.a.port };
     };
 
     const blink = (key: string) => {
@@ -85,9 +93,9 @@ export function PacketLayer({ reducedMotion }: { reducedMotion: boolean }) {
       const text = svg('text', styles.packetText);
       text.textContent = label;
       shape.append(text);
-      let flash: SVGLineElement | null = null;
+      let flash: SVGPathElement | null = null;
       if (reducedMotion) {
-        flash = svg('line', styles.flash);
+        flash = svg('path', styles.flash);
         group.append(flash);
       }
       group.append(shape);
@@ -157,10 +165,7 @@ export function PacketLayer({ reducedMotion }: { reducedMotion: boolean }) {
         const { geometry } = located;
         const forward = located.aDevice === flight.from.deviceId && located.aPort === flight.from.port;
         if (elements.flash) {
-          elements.flash.setAttribute('x1', String(geometry.a.x));
-          elements.flash.setAttribute('y1', String(geometry.a.y));
-          elements.flash.setAttribute('x2', String(geometry.b.x));
-          elements.flash.setAttribute('y2', String(geometry.b.y));
+          elements.flash.setAttribute('d', linkPath(geometry));
           elements.shape.setAttribute('transform', `translate(${geometry.mid.x} ${geometry.mid.y})`);
         } else {
           // Stop a little short of the LED so a parked frame does not hide it.

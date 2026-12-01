@@ -6,7 +6,7 @@ import { int, ipv4, mac, text, vlanList, word } from '../argtypes';
 import { arg, kw, type Node } from '../grammar';
 import { defaultVlanName } from '../show/config';
 import type { Cli, Handler } from '../types';
-import { HIDDEN, ON_L2_PORT, ON_L3_PHYSICAL, ON_PHYSICAL, ON_ROUTED, ON_SUBIF, ON_SWITCH_PORT, ROUTER, selected } from './common';
+import { filler, HIDDEN, ON_L2_PORT, ON_L3_PHYSICAL, ON_PHYSICAL, ON_ROUTED, ON_SUBIF, ON_SWITCH_PORT, ROUTER, selected } from './common';
 import { commonConfigNodes, syncStp } from './config';
 
 const noop: Handler = () => undefined;
@@ -374,6 +374,7 @@ function nodes(no: boolean): Node[] {
         ospfKey('dead-interval', 'deadInterval', 'Interval after which a neighbor is declared dead', 1, 65535),
       ),
       kw('proxy-arp', 'Enable proxy ARP', HIDDEN, noop),
+      ...filler(['redirects', 'unreachables', 'virtual-reassembly', 'route-cache', 'directed-broadcast', 'mroute-cache', 'flow', 'mask-reply', 'igmp', 'pim', 'mtu', 'tcp']),
     ),
     kw(
       'switchport',
@@ -440,6 +441,8 @@ function nodes(no: boolean): Node[] {
       kw('cost', "Change an interface's spanning tree port path cost", opt(stpNumber('cost')), arg('value', int(1, 200000000), 'port path cost', stpNumber('cost'))),
       kw('port-priority', 'Change an interface\'s spanning tree port priority', opt(stpNumber('portPriority')), arg('value', int(0, 240), 'port priority in increments of 16', stpNumber('portPriority'))),
     ),
+    kw('cdp', 'CDP interface subcommands', HIDDEN, kw('enable', 'Enable CDP on interface', noop)),
+    ...filler(['media-type', 'negotiation', 'mop', 'mdix', 'keepalive', 'load-interval', 'bandwidth', 'mtu', 'carrier-delay', 'logging', 'snmp', 'storm-control', 'power', 'lldp', 'ipv6', 'delay', 'hold-queue', 'arp', 'flowcontrol', 'macro', 'auto', 'srr-queue', 'priority-queue', 'mls']),
   ];
 }
 

@@ -146,6 +146,24 @@
   margin-left: auto;
 }
 
+/* The cable type shares its row with the buttons instead of pushing them to a line of their own. */
+.bannerSelect {
+  flex: 1 1 0;
+  min-width: calc(var(--touch-target) * 3);
+}
+
+@media (max-width: 639.98px) {
+  .bannerActionsRow {
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+    margin-left: 0;
+  }
+
+  .bannerActionsRow > :not(.bannerSelect) {
+    flex: none;
+  }
+}
+
 .stepInfo {
   font-family: var(--font-mono);
   font-size: var(--text-xs);

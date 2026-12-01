@@ -42,7 +42,9 @@ export function ipRoute(v: View): string {
     const out = [dev.config.defaultGateway ? `Default gateway is ${dev.config.defaultGateway}` : 'Default gateway is not set', '', 'Host               Gateway           Last Use    Total Uses  Interface', 'ICMP redirect cache is empty'];
     return out.join('\n');
   }
-  const routes = sortRoutes(dev.runtime.routes);
+  // A /32 address (loopbacks) is listed once, as connected: its local route would be the same line.
+  const all = dev.runtime.routes;
+  const routes = sortRoutes(all.filter((r) => !(r.source === 'local' && all.some((c) => c.source === 'connected' && c.network === r.network && c.prefixLen === r.prefixLen))));
   const out = [...ROUTE_CODES, ''];
   const def = routes.find((r) => r.prefixLen === 0);
   out.push(def ? `Gateway of last resort is ${def.nextHop ?? '0.0.0.0'} to network 0.0.0.0` : 'Gateway of last resort is not set', '');
@@ -80,7 +82,7 @@ export function ipRoute(v: View): string {
       out.push(`      ${g.major.network}/${g.major.prefix} is variably subnetted, ${n} subnets, ${masks.size} masks`);
       for (const r of g.routes) out.push(`${padEnd(routeCode(r), 9)}${r.network}/${r.prefixLen} ${routeDescriptor(v, r)}`);
     } else {
-      out.push(`      ${g.major.network}/${[...masks][0]} is subnetted, ${n} subnet${n === 1 ? '' : 's'}`);
+      out.push(`      ${g.major.network}/${[...masks][0]} is subnetted, ${n} subnets`);
       for (const r of g.routes) out.push(`${padEnd(routeCode(r), 9)}${r.network} ${routeDescriptor(v, r)}`);
     }
   }
@@ -97,12 +99,14 @@ export function ipRouteLookup(v: View, address: string): string {
     return known ? '% Subnet not in table' : '% Network not in table';
   }
   const best = candidates.reduce((a, b) => (b.prefixLen > a.prefixLen ? b : a));
-  const out = [`Routing entry for ${best.network}/${best.prefixLen}${best.prefixLen === 0 ? ', supernet' : ''}`];
+  const supernet = best.prefixLen < classfulNetwork(best.network).prefix;
+  const out = [`Routing entry for ${best.network}/${best.prefixLen}${supernet ? ', supernet' : ''}`];
   if (best.source === 'connected' || best.source === 'local') {
     out.push('  Known via "connected", distance 0, metric 0 (connected, via interface)', '  Routing Descriptor Blocks:', `  * directly connected, via ${best.interface}`);
   } else {
     const proto = best.source === 'ospf' ? `ospf ${dev.config.ospf?.processId ?? 1}` : 'static';
-    out.push(`  Known via "${proto}", distance ${best.distance}, metric ${best.metric}${best.prefixLen === 0 ? ', candidate default path' : ''}`, '  Routing Descriptor Blocks:');
+    const tail = best.prefixLen === 0 ? ', candidate default path' : best.source === 'static' && !best.nextHop ? ' (connected)' : '';
+    out.push(`  Known via "${proto}", distance ${best.distance}, metric ${best.metric}${tail}`, '  Routing Descriptor Blocks:');
     out.push(best.nextHop ? `  * ${best.nextHop}${best.source === 'ospf' ? `, from ${best.nextHop}, via ${best.interface}` : ''}` : `  * directly connected, via ${best.interface}`);
   }
   out.push(`      Route metric is ${best.metric}, traffic share count is 1`);

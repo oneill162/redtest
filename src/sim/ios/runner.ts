@@ -178,7 +178,9 @@ export function runLine(c: CliContext, raw: string, promptLength: number): void 
       c.error(errorText({ error: parsed.error, position: parsed.position + pipe.end }, line, promptLength));
       return;
     }
-    filter = { kind: parsed.path[0]!.name as FilterKind, pattern: parsed.args.str('pattern') };
+    // The pattern runs to the end of the line, trailing spaces included (as on IOS: "| include Fa0/1 ").
+    const words = tokenize(rest);
+    filter = { kind: parsed.path[0]!.name as FilterKind, pattern: rest.slice(words[1]!.start) };
     command = line.slice(0, pipe.start);
   }
 
@@ -227,13 +229,12 @@ export function helpFor(c: CliContext, line: string): string {
   const tokens = tokenize(line);
   const pipeAt = pipeIndex(c.mode, tokens);
   if (pipeAt > 0) return helpText(PIPE_TREE, line.slice(tokens[pipeAt]!.end), c);
-  let text = helpText(treeFor(c.mode), line, c);
-  if (isSubmode(c.mode) && text === '% Unrecognized command') text = helpText(configTree(), line, asGlobal(c));
   // Every show command can be followed by an output modifier.
   const first = isExec(c.mode) ? 0 : 1;
-  if (tokens.length > first && /\s$/.test(line) && text.endsWith('  <cr>') && pipeIndex(c.mode, [...tokens, { text: '|', start: line.length, end: line.length + 1 }]) > 0) {
-    text = text.replace(/ {2}<cr>$/, '  |  Output modifiers\n  <cr>');
-  }
+  const piped = tokens.length > first && /\s$/.test(line) && pipeIndex(c.mode, [...tokens, { text: '|', start: line.length, end: line.length + 1 }]) > 0;
+  const extra = piped ? [{ token: '|', help: 'Output modifiers' }] : [];
+  let text = helpText(treeFor(c.mode), line, c, extra);
+  if (isSubmode(c.mode) && text === '% Unrecognized command') text = helpText(configTree(), line, asGlobal(c), extra);
   return text;
 }
 

@@ -9,7 +9,7 @@ import { defaultVlanName } from '../show/config';
 import type { Args, Cli, Handler } from '../types';
 import { decodeSecret5, decodeType7, formatVlanList, OPAQUE_SECRET, parseVlanList } from '../util';
 import { namedAclNode, numberedAclNode } from './acl';
-import { HIDDEN, L3, leaveConfig, ROUTER, SWITCH } from './common';
+import { filler, HIDDEN, L3, leaveConfig, ROUTER, SWITCH } from './common';
 import { execTree } from './exec';
 
 const noop: Handler = () => undefined;
@@ -302,10 +302,11 @@ const stpVlan: Handler = (c, a) => {
     } else if (a.has('no')) {
       for (const id of ids) disabled.add(id);
     } else {
+      // Only the bare `spanning-tree vlan LIST` brings an instance back; a priority is just stored.
       for (const id of ids) {
-        disabled.delete(id);
         if (a.has('priority')) stp.priority[id] = a.num('priority');
         else if (a.has('root')) stp.priority[id] = rootPriority(id);
+        else disabled.delete(id);
       }
     }
     if (disabled.size > 0) stp.disabledVlans = formatVlanList([...disabled]);
@@ -619,6 +620,7 @@ function ipNode(no: boolean): Node {
     kw('cef', 'Cisco Express Forwarding', HIDDEN, noop),
     kw('forward-protocol', 'Controls forwarding of physical and directed IP broadcasts', HIDDEN, arg('rest', text(), 'Protocol', noop)),
     kw('http', 'HTTP server configuration', HIDDEN, arg('rest', text(), 'Options', noop)),
+    ...filler(['source-route', 'bootp', 'finger', 'tcp', 'multicast-routing', 'igmp', 'flow-export', 'flow-cache', 'sla', 'scp', 'ftp', 'tftp']),
   ];
   return kw('ip', 'Global IP configuration subcommands', nodes);
 }
@@ -654,6 +656,7 @@ function topLevel(no: boolean): Node[] {
       kw('password-encryption', 'Encrypt system passwords', (c, a) => c.configure((cfg) => void (ios(cfg).servicePasswordEncryption = !a.has('no')))),
       kw('dhcp', 'Enable DHCP server and relay agent', (c, a) => c.configure((cfg) => void (cfg.dhcpServer.enabled = !a.has('no')))),
       kw('timestamps', 'Timestamp debug/log messages', noop, arg('rest', text(), 'Options', noop)),
+      ...filler(['pad', 'tcp-keepalives-in', 'tcp-keepalives-out', 'sequence-numbers', 'nagle', 'config', 'call-home', 'internal', 'unsupported-transceiver', 'udp-small-servers', 'tcp-small-servers', 'finger']),
     ),
     kw(
       'banner',
@@ -681,7 +684,7 @@ function topLevel(no: boolean): Node[] {
       arg('iface', iface(no ? { existing: true } : {}), 'Interface', no ? removeInterface : enterInterface),
       no ? undefined : kw('range', 'interface range command', arg('names', ifaceRange, 'Interface range', enterRange)),
     ),
-    kw('vlan', 'VLAN commands', SWITCH, arg('ids', vlanList('WORD'), 'ISL VLAN IDs 1-4094', enterVlan)),
+    kw('vlan', 'VLAN commands', SWITCH, arg('ids', vlanList('WORD'), 'ISL VLAN IDs 1-4094', enterVlan), ...filler(['internal'])),
     kw(
       'spanning-tree',
       'Spanning Tree Subsystem',
@@ -707,7 +710,7 @@ function topLevel(no: boolean): Node[] {
           arg('last', int(0, 15), 'Last Line number', (c, a) => enterVty(c, a.num('first'), a.num('last'))),
         ),
       ),
-      kw('aux', 'Auxiliary line', HIDDEN, arg('first', int(0, 0), 'First Line number', noop)),
+      kw('aux', 'Auxiliary line', HIDDEN, arg('first', int(0, 0), 'First Line number', (c) => c.setMode({ id: 'line', line: 'aux', first: 0, last: 0 }))),
     ),
     kw('cdp', 'Global CDP configuration subcommands', kw('run', 'Enable CDP', (c, a) => c.configure((cfg) => void (ios(cfg).cdpEnabled = !a.has('no'))))),
     // Filler lines of a configuration listing.
@@ -716,6 +719,7 @@ function topLevel(no: boolean): Node[] {
     kw('boot-end-marker', 'End of boot section', HIDDEN, noop),
     kw('aaa', 'Authentication, Authorization and Accounting', HIDDEN, { when: () => no }, kw('new-model', 'Enable NEW access control commands and functions', noop)),
     kw('ipv6', 'Global IPv6 configuration commands', HIDDEN, arg('rest', text(), 'Options', noop)),
+    ...filler(['system', 'multilink', 'license', 'redundancy', 'control-plane', 'scheduler', 'memory-size', 'logging', 'ntp', 'snmp-server', 'errdisable', 'mls', 'vtp', 'lldp', 'archive', 'voice-card', 'mmi', 'security', 'platform', 'diagnostic', 'transceiver', 'subscriber', 'clock', 'file', 'login', 'alias']),
   ];
 }
 

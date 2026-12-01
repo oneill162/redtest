@@ -22,7 +22,8 @@ const ERRNO: Record<string, string> = {
 interface Closable {
   isClosed?: () => boolean;
 }
-const isClosed = (s: ShellSession): boolean => !!(s as ShellSession & Closable).isClosed?.();
+/** A remote session ended: the contract's `closed` flag (IOS and others) or the Linux session's own `isClosed()`. */
+const isClosed = (s: ShellSession): boolean => s.closed === true || !!(s as ShellSession & Closable).isClosed?.();
 const TOP_PROMPT = /^[^\s()]+[>#]\s*$/;
 const EXIT_WORDS = new Set(['exit', 'logout', 'quit']);
 

@@ -48,6 +48,11 @@ export interface LinkGeometry {
   badge: Point;
   /** False when the link is too short for interface labels. */
   roomForLabels: boolean;
+  /**
+   * Control point of the quadratic curve when the link bends around a device that sits on its straight path
+   * (see `detourBend`); null for a straight link. `mid`, `badge` and the labels already follow the curve.
+   */
+  control: Point | null;
 }
 
 export interface LinkGeometryOptions {
@@ -61,6 +66,11 @@ export interface LinkGeometryOptions {
   /** Extent of the node below its centre (icon box + hostname label). */
   halfDown?: number;
   gap?: number;
+  /**
+   * Sideways displacement of the middle of the link (from `detourBend`), along the normal (-dy, dx) of a → b.
+   * 0 or undefined = straight.
+   */
+  bend?: number;
 }
 
 /**
@@ -134,6 +144,32 @@ export function linkGeometry(centreA: Point, centreB: Point, options: LinkGeomet
   const roomForLabels = length >= MIN_LABELLED_LENGTH;
   const reach = roomForLabels ? LABEL_ALONG : length / 4;
   const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+
+  const bend = options.bend ?? 0;
+  if (Math.abs(bend) > 0.5 && length > 1) {
+    // Quadratic curve through a and b whose middle is `bend` away from the chord.
+    const left = { x: -dy, y: dx };
+    const control = { x: mid.x + left.x * bend * 2, y: mid.y + left.y * bend * 2 };
+    const curve = { a, b, control };
+    const curveMid = pointAlong(curve, 0.5);
+    // Labels and badge sit on the outer side of the curve, away from the device it avoids.
+    const out = bend > 0 ? left : { x: -left.x, y: -left.y };
+    const nearA = pointAlong(curve, reach / length);
+    const nearB = pointAlong(curve, 1 - reach / length);
+    return {
+      a,
+      b,
+      mid: curveMid,
+      dir,
+      normal: out,
+      length,
+      labelA: { x: nearA.x + out.x * LABEL_ACROSS, y: nearA.y + out.y * LABEL_ACROSS },
+      labelB: { x: nearB.x + out.x * LABEL_ACROSS, y: nearB.y + out.y * LABEL_ACROSS },
+      badge: { x: curveMid.x + out.x * LABEL_ACROSS, y: curveMid.y + out.y * LABEL_ACROSS },
+      roomForLabels,
+      control,
+    };
+  }
   return {
     a,
     b,
@@ -145,13 +181,84 @@ export function linkGeometry(centreA: Point, centreB: Point, options: LinkGeomet
     labelB: { x: b.x - dir.x * reach + normal.x * LABEL_ACROSS, y: b.y - dir.y * reach + normal.y * LABEL_ACROSS },
     badge: { x: mid.x - normal.x * LABEL_ACROSS, y: mid.y - normal.y * LABEL_ACROSS },
     roomForLabels,
+    control: null,
   };
 }
 
-/** Point at fraction `t` (0 = end a, 1 = end b) of the link. */
-export function pointAlong(geometry: Pick<LinkGeometry, 'a' | 'b'>, t: number): Point {
+/** Point at fraction `t` (0 = end a, 1 = end b) of the link, following its curve when it has one. */
+export function pointAlong(geometry: Pick<LinkGeometry, 'a' | 'b'> & { control?: Point | null }, t: number): Point {
   const clamped = Math.min(1, Math.max(0, t));
-  return { x: geometry.a.x + (geometry.b.x - geometry.a.x) * clamped, y: geometry.a.y + (geometry.b.y - geometry.a.y) * clamped };
+  const { a, b, control } = geometry;
+  if (control) {
+    const u = 1 - clamped;
+    return {
+      x: u * u * a.x + 2 * u * clamped * control.x + clamped * clamped * b.x,
+      y: u * u * a.y + 2 * u * clamped * control.y + clamped * clamped * b.y,
+    };
+  }
+  return { x: a.x + (b.x - a.x) * clamped, y: a.y + (b.y - a.y) * clamped };
+}
+
+/** SVG path of the link: a straight segment, or the curve around an obstacle. */
+export function linkPath(geometry: Pick<LinkGeometry, 'a' | 'b' | 'control'>): string {
+  const { a, b, control } = geometry;
+  return control ? `M${a.x} ${a.y}Q${control.x} ${control.y} ${b.x} ${b.y}` : `M${a.x} ${a.y}L${b.x} ${b.y}`;
+}
+
+export interface DetourOptions {
+  halfWidth?: number;
+  halfHeight?: number;
+  /** Free space kept between the cable and the device it goes around. */
+  margin?: number;
+}
+
+/**
+ * A cable drawn straight between two devices can run right through a third one (PC — switch — router in a column,
+ * plus a console cable from the PC to the router): it would be hidden, and impossible to tap. Returns how far the
+ * middle of the link must move sideways (along the normal (-dy, dx) of a → b; negative = the other side) so that a
+ * quadratic curve clears every device box that sits on the straight path; 0 when the path is free.
+ */
+export function detourBend(centreA: Point, centreB: Point, obstacles: readonly Point[], options: DetourOptions = {}): number {
+  const { halfWidth = NODE.width / 2, halfHeight = NODE.height / 2 + NODE_LABEL_HEIGHT / 2, margin = 10 } = options;
+  const dx = centreB.x - centreA.x;
+  const dy = centreB.y - centreA.y;
+  const length = Math.hypot(dx, dy);
+  if (length < 1) return 0;
+  const ux = dx / length;
+  const uy = dy / length;
+  // Normal of a → b and the half extent of a device box measured along it.
+  const nx = -uy;
+  const ny = ux;
+  const clearance = halfWidth * Math.abs(nx) + halfHeight * Math.abs(ny) + margin;
+  const alongExtent = halfWidth * Math.abs(ux) + halfHeight * Math.abs(uy);
+
+  // Where the drawn link really starts and ends: outside the boxes of its two devices.
+  const exit = alongExtent + LINK_GAP;
+  const span = Math.max(1, length - 2 * exit);
+  const curveParam = (distance: number) => Math.min(0.9, Math.max(0.1, (distance - exit) / span));
+
+  let left = 0;
+  let right = 0;
+  for (const obstacle of obstacles) {
+    const px = obstacle.x - centreA.x;
+    const py = obstacle.y - centreA.y;
+    const along = px * ux + py * uy;
+    // Only devices strictly between the two ends (the ends themselves are not obstacles).
+    if (along <= alongExtent || along >= length - alongExtent) continue;
+    const across = px * nx + py * ny;
+    if (Math.abs(across) >= clearance - margin) continue;
+    // The curve (between the two exit points) is `4·bend·t·(1 - t)` away from the chord: it must clear the whole
+    // box, so the requirement is taken at the end of the box where the curve is closest to the chord.
+    const t1 = curveParam(along - alongExtent);
+    const t2 = curveParam(along + alongExtent);
+    const reach = 4 * Math.min(t1 * (1 - t1), t2 * (1 - t2));
+    left = Math.max(left, (clearance + across) / reach);
+    right = Math.max(right, (clearance - across) / reach);
+  }
+  if (left === 0 && right === 0) return 0;
+  const cap = Math.max(clearance, length * 0.6);
+  // Go around on the side that needs the smaller curve; ties take the positive side so the choice is stable.
+  return left <= right ? Math.min(left, cap) : -Math.min(right, cap);
 }
 
 export interface PairLink {

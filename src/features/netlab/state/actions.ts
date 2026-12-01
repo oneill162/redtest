@@ -28,6 +28,8 @@ export interface CanvasView {
   centre(): Point;
   /** Pan just enough to bring a world point into the visible area. */
   reveal(point: Point): void;
+  /** Fits again when the learner has not moved the view since the last fit. Returns whether it did. */
+  refitIfUntouched(): boolean;
 }
 
 export interface ActionDeps {

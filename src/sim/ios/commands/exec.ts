@@ -14,7 +14,7 @@ import { interfacesDescription, interfacesStatus, interfacesSwitchport, interfac
 import { accessLists, dhcpBinding, dhcpPools, ipProtocols, ipRoute, ipRouteLookup, natStatistics, natTranslations, ospfInterfaceBrief, ospfNeighbors, showArp } from '../show/routing';
 import { macAddressTable, portSecurityAddress, portSecurityInterface, portSecuritySummary, spanningTree } from '../show/switching';
 import { showCdpNeighbors, showCdpNeighborsDetail, showClock, showHosts, showIpSsh, showLogging, showUsers, showVersion } from '../show/system';
-import type { Args, Cli, ClosableSession, Handler } from '../types';
+import { sessionEnded, type Args, type Cli, type ClosableSession, type Handler } from '../types';
 import { OPAQUE_SECRET, padStart } from '../util';
 import { HIDDEN, L3, PRIV, ROUTER, sourceAddressFor, SWITCH } from './common';
 
@@ -131,22 +131,26 @@ async function runPing(c: Cli, spec: PingSpec): Promise<void> {
   c.print('Type escape sequence to abort.');
   c.print(`Sending ${spec.count}, ${spec.size}-byte ICMP Echos to ${address}, timeout is ${spec.timeout} seconds:`);
   if (from) c.print(`Packet sent with a source address of ${from}`);
-  let printed = 0;
-  const task = c.host.track(
-    c.sim.ping(c.deviceId, address, {
-      count: spec.count,
-      sequential: true,
-      timeoutMs: spec.timeout * 1000,
-      sizeBytes: Math.max(0, spec.size - 28),
-      ...(from ? { source: from } : {}),
-      onProbe: (p) => {
-        c.write(probeMark(p));
-        if (++printed % 70 === 0) c.print('');
-      },
-    }),
-  );
-  const res = await task.promise;
-  if (printed % 70 !== 0 || printed === 0) c.print('');
+  // One kernel ping per probe: IOS sends the next echo when the previous one was answered or timed out, and a
+  // probe that cannot even leave (no route) still costs its timeout before the "." appears.
+  const probes: PingProbe[] = [];
+  const timeoutMs = spec.timeout * 1000;
+  for (let n = 0; n < spec.count && !c.host.interrupted; n++) {
+    const started = c.sim.now;
+    const res = await c.host.track(
+      c.sim.ping(c.deviceId, address, { count: 1, timeoutMs, sizeBytes: Math.max(0, spec.size - 28), ...(from ? { source: from } : {}) }),
+    ).promise;
+    if (c.host.interrupted) break;
+    // No probe at all means the echo could not even be built (no usable address): it counts as a lost one.
+    const probe: PingProbe = res.probes[0] ?? { seq: n + 1, status: 'send-failed' };
+    if (probe.status === 'no-route' || probe.status === 'send-failed') await c.host.sleep(timeoutMs - (c.sim.now - started));
+    if (c.host.interrupted) break;
+    probes.push(probe);
+    c.write(probeMark(probe));
+    if (probes.length % 70 === 0) c.print('');
+  }
+  if (probes.length % 70 !== 0 || probes.length === 0) c.print('');
+  const res = { probes };
   const sent = res.probes.length;
   const replies = res.probes.filter((p) => p.status === 'reply');
   const percent = sent === 0 ? 0 : Math.floor((replies.length * 100) / sent);
@@ -283,15 +287,15 @@ export async function connect(c: Cli, host: string, port: number, user?: string)
     return;
   }
   const banner = remote.getBanner?.();
-  if (banner) c.print(banner.replace(/\n$/, ''));
+  if (banner) c.print(banner);
   // Drive the remote login here so that passwords are read masked.
-  for (let i = 0; i < 6 && !remote.closed; i++) {
+  for (let i = 0; i < 6 && !sessionEnded(remote); i++) {
     const prompt = remote.getPrompt();
     if (!CREDENTIAL_PROMPT.test(prompt)) break;
     const answer = await c.io.readLine({ prompt, mask: /pass/i.test(prompt) });
     await remote.execute(answer, c.io);
   }
-  if (remote.closed) {
+  if (sessionEnded(remote)) {
     remote.dispose?.();
     closed();
     return;

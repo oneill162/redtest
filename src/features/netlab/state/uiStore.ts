@@ -48,6 +48,8 @@ export interface NetLabUiState {
   panelTab: string;
   /** Snap index of the phone bottom sheet. */
   sheetSnap: number;
+  /** Docked panel (tablet / desktop) enlarged: room for an 80-column terminal or a wide table. */
+  panelWide: boolean;
   paletteOpen: boolean;
   /** Add tool: model waiting to be placed with a tap on the canvas. */
   pendingModelId: string | null;
@@ -70,6 +72,7 @@ export interface NetLabUiState {
   setPanelOpen: (open: boolean) => void;
   setPanelTab: (tab: string) => void;
   setSheetSnap: (index: number) => void;
+  setPanelWide: (wide: boolean) => void;
   setPaletteOpen: (open: boolean) => void;
   setPendingModel: (modelId: string | null) => void;
   setCableType: (cable: CableChoice) => void;
@@ -97,6 +100,11 @@ export interface UiStoreInit {
 
 export const DEFAULT_TAB = 'summary';
 
+/** Snap indexes of the phone bottom sheet (see SHEET_SNAPS in NetLab.tsx): peek, half, full height for typing. */
+export const PEEK_SNAP = 0;
+export const HALF_SNAP = 1;
+export const FULL_SNAP = 2;
+
 export function createUiStore(init: UiStoreInit = {}): NetLabStore {
   const animMode = init.animMode ?? 'realtime';
   return createStore<NetLabUiState>((set, get) => ({
@@ -105,6 +113,7 @@ export function createUiStore(init: UiStoreInit = {}): NetLabStore {
     panelOpen: init.panelOpen ?? false,
     panelTab: init.panelTab ?? DEFAULT_TAB,
     sheetSnap: 0,
+    panelWide: false,
     paletteOpen: false,
     pendingModelId: null,
     cableType: 'auto',
@@ -144,7 +153,13 @@ export function createUiStore(init: UiStoreInit = {}): NetLabStore {
         next.selection = selection;
         next.moving = null;
       }
-      if (selection && options.openPanel !== false) next.panelOpen = true;
+      if (selection && options.openPanel !== false) {
+        next.panelOpen = true;
+        // Phone sheet: typing in the CLI leaves it at full height. Something newly selected (or a panel that
+        // comes back after a canvas flow) must not hide the canvas: a new thing peeks, the same thing sits at half.
+        const ceiling = same || current.panelOpen ? HALF_SNAP : PEEK_SNAP;
+        if (current.sheetSnap > ceiling && (!same || !current.panelOpen)) next.sheetSnap = ceiling;
+      }
       if (options.tab) next.panelTab = options.tab;
       if (Object.keys(next).length > 0) set(next);
     },
@@ -152,6 +167,7 @@ export function createUiStore(init: UiStoreInit = {}): NetLabStore {
     setPanelOpen: (panelOpen) => set({ panelOpen }),
     setPanelTab: (panelTab) => set({ panelTab }),
     setSheetSnap: (sheetSnap) => set({ sheetSnap }),
+    setPanelWide: (panelWide) => set({ panelWide }),
     setPaletteOpen: (paletteOpen) => {
       const current = get();
       // Closing the palette without choosing a model leaves the add tool.

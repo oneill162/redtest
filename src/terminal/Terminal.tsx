@@ -285,7 +285,13 @@ export function Terminal({ session, fontSize, autoFocus = false, onCommand, clas
     window.addEventListener('scroll', schedule, { passive: true });
     root.addEventListener('focusin', schedule);
     root.addEventListener('focusout', schedule);
+    // The host can resize the terminal while the keyboard is up (a bottom sheet growing to full height when the
+    // input is focused): measure again, or the inset computed half-way through that animation would stick.
+    // The inset only moves the inner frame, never the root box, so this cannot loop.
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
+    observer?.observe(root);
     return () => {
+      observer?.disconnect();
       if (frame) cancelAnimationFrame(frame);
       viewport.removeEventListener('resize', schedule);
       viewport.removeEventListener('scroll', schedule);

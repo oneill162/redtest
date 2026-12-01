@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   contentBounds,
+  detourBend,
   exitPoint,
   freeSpot,
   LABEL_ACROSS,
   LABEL_ALONG,
   LINK_GAP,
   linkGeometry,
+  linkPath,
   NODE,
   NODE_LABEL_HEIGHT,
   nodesClash,
@@ -186,5 +188,108 @@ describe('freeSpot', () => {
       expect(occupied.some((p) => nodesClash(spot, p))).toBe(false);
       occupied.push(spot);
     }
+  });
+});
+
+describe('detourBend', () => {
+  const a = { x: 0, y: 0 };
+  const b = { x: 0, y: 400 };
+
+  it('is 0 when nothing sits on the straight path', () => {
+    expect(detourBend(a, b, [])).toBe(0);
+    expect(detourBend(a, b, [{ x: 200, y: 200 }])).toBe(0);
+  });
+
+  it('ignores devices beyond the ends of the link', () => {
+    expect(detourBend(a, b, [{ x: 0, y: -80 }, { x: 0, y: 470 }])).toBe(0);
+    // so close to one end that it overlaps that device anyway
+    expect(detourBend(a, b, [{ x: 0, y: 20 }])).toBe(0);
+  });
+
+  it('curves around a device in the middle of the path, far enough to clear its box', () => {
+    const bend = detourBend(a, b, [{ x: 0, y: 200 }]);
+    expect(Math.abs(bend)).toBeGreaterThanOrEqual(HW + 10);
+    // the curve is at its widest in the middle, exactly where the obstacle is
+    const g = linkGeometry(a, b, { bend });
+    expect(Math.abs(g.mid.x)).toBeCloseTo(Math.abs(bend), 5);
+  });
+
+  it('goes around on the side away from the obstacle, which needs the smaller curve', () => {
+    const midX = (obstacleX: number) => linkGeometry(a, b, { bend: detourBend(a, b, [{ x: obstacleX, y: 200 }]) }).mid.x;
+    expect(midX(-10)).toBeGreaterThan(0);
+    expect(midX(10)).toBeLessThan(0);
+    expect(Math.abs(detourBend(a, b, [{ x: 10, y: 200 }]))).toBeLessThan(Math.abs(detourBend(a, b, [{ x: 0, y: 200 }])));
+  });
+
+  it('needs a bigger curve for an obstacle near one end', () => {
+    expect(Math.abs(detourBend(a, b, [{ x: 0, y: 110 }]))).toBeGreaterThan(Math.abs(detourBend(a, b, [{ x: 0, y: 200 }])));
+  });
+
+  it('clears every obstacle on the path and stays bounded', () => {
+    const obstacles = [
+      { x: 5, y: 130 },
+      { x: -5, y: 270 },
+    ];
+    const bend = detourBend(a, b, obstacles);
+    expect(bend).not.toBe(0);
+    expect(Math.abs(bend)).toBeLessThanOrEqual(400 * 0.6);
+    const g = linkGeometry(a, b, { bend });
+    for (const o of obstacles) {
+      // closest approach of the curve to the obstacle centre, sampled
+      let nearest = Number.POSITIVE_INFINITY;
+      for (let i = 0; i <= 100; i++) {
+        const p = pointAlong(g, i / 100);
+        if (Math.abs(p.y - o.y) < HH) nearest = Math.min(nearest, Math.abs(p.x - o.x));
+      }
+      expect(nearest).toBeGreaterThan(HW);
+    }
+  });
+
+  it('works for any direction', () => {
+    const bend = detourBend({ x: 0, y: 0 }, { x: 400, y: 0 }, [{ x: 200, y: 0 }]);
+    expect(Math.abs(bend)).toBeGreaterThanOrEqual(HH + 10);
+    expect(detourBend({ x: 0, y: 0 }, { x: 300, y: 300 }, [{ x: 150, y: 150 }])).not.toBe(0);
+  });
+});
+
+describe('curved links', () => {
+  const a = { x: 0, y: 0 };
+  const b = { x: 0, y: 400 };
+
+  it('a straight link has no control point and a straight path', () => {
+    const g = linkGeometry(a, b);
+    expect(g.control).toBeNull();
+    expect(linkPath(g)).toBe(`M${g.a.x} ${g.a.y}L${g.b.x} ${g.b.y}`);
+    expect(linkGeometry(a, b, { bend: 0 })).toEqual(g);
+  });
+
+  it('keeps both ends on the devices and moves the middle sideways by the bend', () => {
+    const straight = linkGeometry(a, b);
+    const g = linkGeometry(a, b, { bend: 50 });
+    expect(g.a).toEqual(straight.a);
+    expect(g.b).toEqual(straight.b);
+    expect(g.control).not.toBeNull();
+    // the bend is measured along the normal (-dy, dx) of a → b: for a link that runs down the screen, towards -x
+    expect(g.mid.x).toBeCloseTo(-50, 5);
+    expect(g.mid.y).toBeCloseTo(straight.mid.y, 5);
+    expect(linkPath(g)).toBe(`M${g.a.x} ${g.a.y}Q${g.control!.x} ${g.control!.y} ${g.b.x} ${g.b.y}`);
+  });
+
+  it('pointAlong follows the curve from end to end', () => {
+    const g = linkGeometry(a, b, { bend: -40 });
+    expect(pointAlong(g, 0)).toEqual(g.a);
+    expect(pointAlong(g, 1)).toEqual(g.b);
+    expect(pointAlong(g, 0.5).x).toBeCloseTo(40, 5);
+    // monotonic along the chord
+    expect(pointAlong(g, 0.25).y).toBeLessThan(pointAlong(g, 0.75).y);
+  });
+
+  it('puts labels and badge on the outer side of the curve', () => {
+    const g = linkGeometry(a, b, { bend: 50 }); // bulges towards -x
+    expect(g.badge.x).toBeLessThan(g.mid.x);
+    expect(g.labelA.x).toBeLessThan(pointAlong(g, 0.1).x);
+    const h = linkGeometry(a, b, { bend: -50 });
+    expect(h.badge.x).toBeGreaterThan(h.mid.x);
+    expect(h.labelB.x).toBeGreaterThan(pointAlong(h, 0.9).x);
   });
 });

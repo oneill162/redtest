@@ -1,7 +1,8 @@
 /** Predicates and small helpers shared by the command trees. */
 import { isValidIpv4, parseIpv4 } from '@/lib/ipv4';
 import type { InterfaceConfig } from '../../types';
-import type { NodeOptions } from '../grammar';
+import { text } from '../argtypes';
+import { arg, type ArgType, type Node, type NodeOptions } from '../grammar';
 import type { Cli, Env } from '../types';
 
 export const PRIV: NodeOptions = { when: (e) => e.privileged };
@@ -11,6 +12,23 @@ export const L3SWITCH: NodeOptions = { when: (e) => e.cls === 'l3switch' };
 /** Routers and multilayer switches. */
 export const L3: NodeOptions = { when: (e) => e.cls !== 'l2switch' };
 export const HIDDEN: NodeOptions = { hidden: true };
+
+/**
+ * Lines of real configuration listings that mean nothing here (`no service pad`, `mls qos`, `media-type rj45`…).
+ * They are swallowed only when text is applied without a terminal, so that a pasted listing loads cleanly; typed
+ * at a terminal they are rejected like any command this platform does not have. The word must be written in full
+ * (no abbreviation), so that a filler can never shadow a real command of an outer mode (`ip route-cache` in an
+ * interface versus the global `ip route`).
+ */
+export function filler(words: string[]): Node[] {
+  const nothing = (): void => undefined;
+  const pasted: NodeOptions = { hidden: true, when: (e) => e.interactive === false };
+  const exactly = (word: string): ArgType => ({
+    label: word,
+    match: (tokens, i) => (tokens[i]!.text.toLowerCase() === word ? { ok: true, used: 1, value: word } : { ok: false, offset: 0 }),
+  });
+  return words.map((word) => arg('filler', exactly(word), 'Not used by this platform', pasted, nothing, arg('rest', text(), 'Options', nothing)));
+}
 
 export function selected(e: Env): InterfaceConfig[] {
   if (e.mode.id !== 'if') return [];

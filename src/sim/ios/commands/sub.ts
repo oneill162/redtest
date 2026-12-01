@@ -5,7 +5,7 @@ import { iface, int, ipv4, text, word } from '../argtypes';
 import { arg, kw, type ArgType, type Node } from '../grammar';
 import { defaultVlanName } from '../show/config';
 import type { Cli, Handler } from '../types';
-import { HIDDEN, maskedByWildcard } from './common';
+import { filler, HIDDEN, maskedByWildcard } from './common';
 import { commonConfigNodes, passwordTail, passwordValue } from './config';
 
 const noop: Handler = () => undefined;
@@ -94,32 +94,39 @@ const loggingSync: Handler = (c, a) =>
     else line(c, cfg).loggingSynchronous = true;
   });
 
+/** There is no auxiliary port: what is typed under `line aux 0` is accepted and dropped. */
+const real =
+  (run: Handler): Handler =>
+  (c, a) =>
+    c.mode.id === 'line' && c.mode.line === 'aux' ? undefined : run(c, a);
+
 function lineNodes(no: boolean): Node[] {
-  const opt = (run: Handler): Handler | undefined => (no ? run : undefined);
-  const second = (name: 'ssh' | 'telnet'): Node => kw(name, name === 'ssh' ? 'TCP/IP SSH protocol' : 'TCP/IP Telnet protocol', transportInput);
+  const opt = (run: Handler): Handler | undefined => (no ? real(run) : undefined);
+  const second = (name: 'ssh' | 'telnet'): Node => kw(name, name === 'ssh' ? 'TCP/IP SSH protocol' : 'TCP/IP Telnet protocol', real(transportInput));
   return [
-    kw('password', 'Set a password', opt(linePassword), no ? undefined : passwordTail(linePassword)),
-    kw('login', 'Enable password checking', lineLogin, kw('local', 'Local password checking', lineLogin)),
+    kw('password', 'Set a password', opt(linePassword), no ? undefined : passwordTail(real(linePassword))),
+    kw('login', 'Enable password checking', real(lineLogin), kw('local', 'Local password checking', real(lineLogin))),
     kw(
       'transport',
       'Define transport protocols for line',
-      { when: (e) => e.mode.id === 'line' && e.mode.line === 'vty' },
+      { when: (e) => e.mode.id === 'line' && e.mode.line !== 'console' },
       kw(
         'input',
         'Define which protocols to use when connecting to the terminal server',
         opt(transportInput),
-        kw('all', 'All protocols', transportInput),
-        kw('none', 'No protocols', transportInput),
-        kw('ssh', 'TCP/IP SSH protocol', transportInput, second('telnet')),
-        kw('telnet', 'TCP/IP Telnet protocol', transportInput, second('ssh')),
+        kw('all', 'All protocols', real(transportInput)),
+        kw('none', 'No protocols', real(transportInput)),
+        kw('ssh', 'TCP/IP SSH protocol', real(transportInput), second('telnet')),
+        kw('telnet', 'TCP/IP Telnet protocol', real(transportInput), second('ssh')),
       ),
       kw('output', 'Define which protocols to use for outgoing connections', HIDDEN, arg('rest', text(), 'Protocols', noop)),
     ),
-    kw('exec-timeout', 'Set the EXEC timeout', opt(execTimeout), arg('minutes', int(0, 35791), 'Timeout in minutes', execTimeout, arg('seconds', int(0, 2147483), 'Timeout in seconds', execTimeout))),
-    kw('logging', 'Modify message logging facilities', kw('synchronous', 'Synchronized message output', loggingSync)),
+    kw('exec-timeout', 'Set the EXEC timeout', opt(execTimeout), arg('minutes', int(0, 35791), 'Timeout in minutes', real(execTimeout), arg('seconds', int(0, 2147483), 'Timeout in seconds', real(execTimeout)))),
+    kw('logging', 'Modify message logging facilities', kw('synchronous', 'Synchronized message output', real(loggingSync))),
     kw('history', 'Enable and control the command history function', HIDDEN, arg('rest', text(), 'Options', noop)),
     kw('privilege', 'Change privilege level for line', HIDDEN, arg('rest', text(), 'Options', noop)),
     kw('stopbits', 'Set async line stop bits', HIDDEN, arg('rest', text(), 'Options', noop)),
+    ...filler(['length', 'width', 'session-timeout', 'escape-character', 'speed', 'flowcontrol', 'access-class', 'ipv6', 'autocommand', 'modem', 'rotary', 'databits', 'parity', 'exec', 'motd-banner', 'exec-banner', 'absolute-timeout']),
   ];
 }
 
@@ -211,6 +218,7 @@ function ospfNodes(no: boolean): Node[] {
     kw('redistribute', 'Redistribute information from another routing protocol', kw('static', 'Static routes', redistribute, kw('subnets', 'Consider subnets for redistribution into OSPF', redistribute))),
     kw('log-adjacency-changes', 'Log changes in adjacency state', HIDDEN, noop, kw('detail', 'Log all state changes', noop)),
     kw('auto-cost', 'Calculate OSPF interface cost according to bandwidth', HIDDEN, arg('rest', text(), 'Options', noop)),
+    ...filler(['maximum-paths', 'timers', 'distance', 'bfd', 'nsf', 'max-metric', 'compatible']),
   ];
 }
 

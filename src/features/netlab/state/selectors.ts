@@ -22,6 +22,7 @@ import type {
   PortRuntime,
   StpPortState,
 } from '@/sim/types';
+import { detourBend } from '../canvas/geometry';
 
 // ───────────────────────── equality helpers ─────────────────────────
 
@@ -229,6 +230,21 @@ export function selectLink(sim: Simulator, id: LinkId, options: LinkViewOptions 
     duplexMismatch,
     lossy: reveal ? lossy : duplexMismatch,
   };
+}
+
+/**
+ * How far the link must curve sideways to go around devices that sit on its straight path (0 = straight).
+ * See `detourBend` in canvas/geometry.ts.
+ */
+export function selectLinkBend(sim: Simulator, id: LinkId): number {
+  const link = sim.state.links[id];
+  if (!link) return 0;
+  const a = sim.state.devices[link.a.deviceId];
+  const b = sim.state.devices[link.b.deviceId];
+  if (!a || !b || a === b) return 0;
+  const others: { x: number; y: number }[] = [];
+  for (const device of Object.values(sim.state.devices)) if (device !== a && device !== b) others.push(device.position);
+  return Math.round(detourBend(a.position, b.position, others));
 }
 
 /** Minimal link list used to compute parallel-link slots. */

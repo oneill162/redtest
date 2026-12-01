@@ -150,6 +150,24 @@ function accept(env: Env, name: string, opts: IfaceOptions): boolean {
   return true;
 }
 
+/**
+ * Where the unit of an interface name ("0/9", "0/0.x") stops being possible on this device: the offset of the
+ * first slot/port number that no port of that type has, or of what follows a complete port name.
+ */
+function unitErrorOffset(env: Env, type: string, unit: string): number {
+  const units = env.model.ports.filter((p) => p.name.startsWith(type) && /^\d/.test(p.name.slice(type.length))).map((p) => p.name.slice(type.length).split('/'));
+  if (units.length === 0) return 0;
+  const main = /^[\d/]*/.exec(unit)![0];
+  let pool = units;
+  let offset = 0;
+  for (const [n, segment] of main.split('/').entries()) {
+    pool = pool.filter((u) => u[n] === segment);
+    if (pool.length === 0) return Math.min(offset, Math.max(0, unit.length - 1));
+    offset += segment.length + 1;
+  }
+  return Math.min(main.length < unit.length ? main.length + 1 : offset, Math.max(0, unit.length - 1));
+}
+
 /** "g0/0", "gi 0/0", "GigabitEthernet0/0.10", "vlan 10", "lo0". Value: canonical name. */
 export function iface(opts: IfaceOptions = {}): ArgType {
   return {
@@ -166,12 +184,12 @@ export function iface(opts: IfaceOptions = {}): ArgType {
         for (const t of interfaceTypes(env)) best = Math.max(best, commonPrefixLength(t, alpha));
         return fail(Math.min(best, t0.length - 1));
       }
-      if (alpha.length < t0.length) return fail(alpha.length);
+      if (alpha.length < t0.length) return fail(alpha.length + unitErrorOffset(env, types[0]!, t0.slice(alpha.length)));
       const next = tokens[i + 1];
       if (!next) return { ok: false, incomplete: true };
       const joined = resolveInterfaceName(env.model, `${t0}${next.text}`);
       if (joined && accept(env, joined, opts)) return { ok: true, used: 2, value: joined };
-      return { ok: false, offset: 0, index: i + 1 };
+      return { ok: false, offset: joined ? 0 : unitErrorOffset(env, types[0]!, next.text), index: i + 1 };
     },
     options(env) {
       return interfaceTypes(env).map((t) => ({ token: t, help: TYPE_HELP[t] ?? `${t} interface` }));

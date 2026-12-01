@@ -11,15 +11,22 @@ import { CliContext, sleepTask, type Sink } from './context';
 import { freeVty, registerLine, setDeviceClock, type LineSession } from './registry';
 import { completeFor, helpFor, promptSuffix, runLine } from './runner';
 import { bootText, logLine } from './show/system';
-import type { ClosableSession, Host, ModeState } from './types';
+import { sessionEnded, type ClosableSession, type Host, type ModeState } from './types';
 import { OPAQUE_SECRET } from './util';
 
 /** Shown instead of a prompt while the device has no power (platform message, hence Spanish). */
 export const POWERED_OFF_NOTICE = '[El equipo está apagado: la consola no responde hasta que lo enciendas]';
 
-type Auth = 'ready' | 'username' | 'password' | 'refused';
+/**
+ * `ready`: at an EXEC/config prompt. `idle`: console waiting for RETURN before its login dialogue.
+ * `username` / `password`: a vty line waiting for the first credential (the prompt is the question, so that a
+ * proxying client can ask it). `refused`: the line cannot be used (vty with `login` and no password).
+ */
+type Auth = 'ready' | 'idle' | 'username' | 'password' | 'refused';
 
 const HISTORY_SIZE = 10;
+/** Console messages kept while nobody has attached a terminal yet. */
+const PENDING_LIMIT = 200;
 
 export class IosSession implements ClosableSession, Host {
   readonly instantHelp = true;
@@ -32,6 +39,8 @@ export class IosSession implements ClosableSession, Host {
   monitor = false;
   interrupted = false;
   closed = false;
+  /** Set when a remote login was refused or failed (ssh clients use it to report "permission denied"). */
+  denied = false;
 
   private readonly ctx: CliContext;
   private readonly lineInfo: LineSession;
@@ -62,7 +71,15 @@ export class IosSession implements ClosableSession, Host {
     const sink: Sink = { print: (text) => this.io?.print(text), write: (text) => this.io?.write(text) };
     this.ctx = new CliContext(sim, deviceId, this, sink, null, { id: 'user' });
     this.ctx.onModeChange = () => this.promptMayHaveChanged();
-    this.unsubscribe = sim.onEvent((e) => this.onEvent(e));
+    const offEvents = sim.onEvent((e) => this.onEvent(e));
+    // The hostname (hence the prompt) may be changed from another session or from the graphical editor.
+    const offChanges = sim.subscribe(() => {
+      if (!this.closed && !this.remote) this.promptMayHaveChanged();
+    });
+    this.unsubscribe = () => {
+      offEvents();
+      offChanges();
+    };
     this.beginLogin();
     this.lastPrompt = this.getPrompt();
   }
@@ -86,13 +103,14 @@ export class IosSession implements ClosableSession, Host {
     const ios = this.ios;
     if (!ios || !this.powered) return;
     const line = this.via === 'vty' ? ios.lineVty : ios.lineConsole;
-    if (line.login === 'local') this.auth = this.user !== undefined ? 'password' : 'username';
+    if (line.login === 'local') this.auth = this.via === 'console' ? 'idle' : this.user !== undefined ? 'password' : 'username';
     else if (line.login === 'password') {
       if (line.password === undefined && this.via === 'vty') {
         this.auth = 'refused';
         this.refusal = 'Password required, but none set';
+        this.denied = true;
         this.closed = true;
-      } else if (line.password !== undefined) this.auth = 'password';
+      } else if (line.password !== undefined) this.auth = this.via === 'console' ? 'idle' : 'password';
     }
     if (this.auth === 'ready') this.enterExec(1);
   }
@@ -122,7 +140,7 @@ export class IosSession implements ClosableSession, Host {
   getPrompt(): string {
     if (this.remote) return this.remote.session.getPrompt();
     const dev = this.sim.getDevice(this.deviceId);
-    if (this.closed || !dev || !dev.powered) return '';
+    if (this.closed || !dev || !dev.powered || this.auth === 'idle' || this.auth === 'refused') return '';
     if (this.auth === 'username') return 'Username: ';
     if (this.auth === 'password') return 'Password: ';
     return `${dev.config.hostname}${promptSuffix(this.ctx, this.ctx.mode)}`;
@@ -133,15 +151,21 @@ export class IosSession implements ClosableSession, Host {
     if (!dev) return null;
     if (!dev.powered) return POWERED_OFF_NOTICE;
     const out: string[] = [];
-    if (this.via === 'console') out.push('', `${dev.config.hostname} con0 is now available`, '', '', 'Press RETURN to get started.', '');
+    if (this.via === 'console') out.push(...this.availableText(dev.config.hostname));
     if (this.auth === 'refused') {
-      out.push('', this.refusal, '');
+      out.push('', this.refusal);
       return out.join('\n');
     }
+    // A console that asks for credentials shows the banner and the dialogue once RETURN is pressed.
+    if (this.auth === 'idle') return out.join('\n');
     const motd = dev.config.ios?.bannerMotd;
     if (motd !== undefined) out.push(motd);
     if (this.auth !== 'ready') out.push('', 'User Access Verification', '');
     return out.length > 0 ? out.join('\n') : null;
+  }
+
+  private availableText(hostname: string): string[] {
+    return ['', `${hostname} con0 is now available`, '', '', 'Press RETURN to get started.', ''];
   }
 
   async execute(line: string, io: ShellIO): Promise<void> {
@@ -162,17 +186,30 @@ export class IosSession implements ClosableSession, Host {
     this.ctx.io = io;
     this.lineInfo.lastInputAt = this.sim.now;
     try {
-      if (this.auth !== 'ready') await this.login(line, io);
+      if (this.auth === 'idle') {
+        const motd = dev.config.ios?.bannerMotd;
+        if (motd !== undefined) io.print(motd);
+        io.print(['', 'User Access Verification', ''].join('\n'));
+        await this.login(undefined, io);
+      } else if (this.auth !== 'ready') await this.login(line, io);
       else {
         const mode = this.ctx.mode.id;
-        if ((mode === 'user' || mode === 'priv') && line.trim() !== '') {
+        const exec = mode === 'user' || mode === 'priv';
+        if (exec && line.trim() !== '') {
           this.history.push(line.trim());
           if (this.history.length > HISTORY_SIZE) this.history.shift();
         }
-        await runLine(this.ctx, line, this.getPrompt().length);
+        // Ctrl+Z typed as text ends configuration mode, like `end`.
+        const typed = !exec && /^\s*(\^Z|\x1a)\s*$/i.test(line) ? 'end' : line;
+        await runLine(this.ctx, typed, this.getPrompt().length);
       }
     } catch (err) {
       if (!(err instanceof ShellInterrupt)) throw err;
+      // Ctrl+C in the middle of the login dialogue: the line goes back to waiting.
+      if (this.auth !== 'ready' && !this.closed) {
+        if (this.via === 'vty') this.fail();
+        else this.beginLogin();
+      }
     } finally {
       this.running = false;
       this.ctx.io = null;
@@ -243,15 +280,14 @@ export class IosSession implements ClosableSession, Host {
     }
     this.beginLogin();
     const dev = this.sim.getDevice(this.deviceId);
-    if (dev) this.pending.push(['', `${dev.config.hostname} con0 is now available`, '', '', 'Press RETURN to get started.', ''].join('\n'));
-    if (this.auth !== 'ready') this.pending.push(['', 'User Access Verification', ''].join('\n'));
+    if (dev) this.pending.push(this.availableText(dev.config.hostname).join('\n'));
   }
 
   attachRemote(remote: ClosableSession, label: string): void {
     this.detachRemote();
     const entry: NonNullable<IosSession['remote']> = { session: remote, label };
     entry.unsubscribe = remote.onPromptChange?.(() => {
-      if (this.remote === entry && remote.closed) {
+      if (this.remote === entry && sessionEnded(remote)) {
         this.detachRemote();
         this.announce(`\n[Connection to ${label} closed by foreign host]`);
       }
@@ -275,8 +311,7 @@ export class IosSession implements ClosableSession, Host {
     try {
       await remote.session.execute(line, io);
     } finally {
-      const ended = remote.session.closed === true || (remote.session.closed === undefined && /^(exit|logout)$/i.test(line.trim()));
-      if (ended && this.remote === remote) {
+      if (sessionEnded(remote.session) && this.remote === remote) {
         this.detachRemote();
         io.print('');
         io.print(`[Connection to ${remote.label} closed by foreign host]`);
@@ -286,20 +321,28 @@ export class IosSession implements ClosableSession, Host {
     }
   }
 
-  /** The login dialogue. `first` is what was typed at the "Username:" / "Password:" prompt. */
-  private async login(first: string, io: ShellIO): Promise<void> {
+  /**
+   * The login dialogue. `first` is what was typed at the "Username:" / "Password:" prompt of a vty line (the
+   * console asks everything itself). Every further question goes through `io.readLine`, passwords masked.
+   */
+  private async login(first: string | undefined, io: ShellIO): Promise<void> {
     const ios = this.ios;
     if (!ios) return;
     const line = this.via === 'vty' ? ios.lineVty : ios.lineConsole;
     const local = line.login === 'local';
-    let typed: string | undefined = first;
+    // The line was reconfigured while it waited (from another session or the graphical editor): decide again.
+    if (!local && !(line.login === 'password' && line.password !== undefined)) {
+      this.beginLogin();
+      return;
+    }
+    let typed = first;
     for (let attempt = 0; attempt < 3; attempt++) {
       let name = this.user;
       if (local && name === undefined) {
-        name = typed !== undefined && typed !== '' ? typed : await io.readLine({ prompt: 'Username: ' });
+        name = typed !== undefined ? typed : await io.readLine({ prompt: 'Username: ' });
         typed = undefined;
       }
-      const password: string = typed !== undefined && typed !== '' ? typed : await io.readLine({ prompt: 'Password: ', mask: true });
+      const password: string = typed !== undefined ? typed : await io.readLine({ prompt: 'Password: ', mask: true });
       typed = undefined;
       if (local) {
         const account = ios.users.find((u) => u.username === name);
@@ -316,12 +359,20 @@ export class IosSession implements ClosableSession, Host {
       }
     }
     if (!local) io.print('% Bad passwords');
+    this.fail();
+  }
+
+  /** Authentication failed for good: a remote line is dropped, the console waits for RETURN again. */
+  private fail(): void {
     if (this.via === 'vty') {
+      this.denied = true;
       this.closed = true;
+      this.release();
       return;
     }
-    io.print('');
     this.beginLogin();
+    const dev = this.sim.getDevice(this.deviceId);
+    if (dev) this.pending.push(this.availableText(dev.config.hostname).join('\n'));
   }
 
   private onEvent(e: SimEvent): void {
@@ -340,8 +391,7 @@ export class IosSession implements ClosableSession, Host {
         if (model) this.pending.push(bootText(model));
         this.beginLogin();
         const motd = this.ios?.bannerMotd;
-        if (motd !== undefined) this.pending.push(motd);
-        if (this.auth !== 'ready') this.pending.push(['', 'User Access Verification', ''].join('\n'));
+        if (motd !== undefined && this.auth === 'ready') this.pending.push(motd);
       }
       this.settle();
       return;
@@ -355,6 +405,7 @@ export class IosSession implements ClosableSession, Host {
   /** Queues a line for the terminal; it is printed at once when no command is running. */
   private announce(text: string): void {
     this.pending.push(text);
+    if (this.pending.length > PENDING_LIMIT) this.pending.splice(0, this.pending.length - PENDING_LIMIT);
     this.settle();
   }
 

@@ -1,4 +1,4 @@
-import { memo, useRef, type KeyboardEvent } from 'react';
+import { memo, useEffect, useRef, type KeyboardEvent } from 'react';
 import { usePointerDrag } from '@/ui';
 import type { DeviceId } from '@/sim/types';
 import { useNetLab, useUi } from '../state/context';
@@ -8,16 +8,20 @@ import { DeviceIcon } from './DeviceIcon';
 import { NODE, NODE_LABEL_HEIGHT } from './geometry';
 import styles from './Canvas.module.css';
 
+/** Callbacks the canvas runs when a second finger turns the gesture into a pinch: every device drag is called off. */
+export type DragAbortRegistry = Set<() => void>;
+
 export interface DeviceNodeProps {
   id: DeviceId;
   /** Current zoom, read when a drag starts (kept in a ref by the canvas so nodes do not re-render while zooming). */
   getScale: () => number;
+  dragAbort?: DragAbortRegistry;
 }
 
 const HIT_PAD = 8;
 
 /** One device on the canvas: schematic icon, hostname, power mark. Tap = act with the current tool; drag = move. */
-export const DeviceNode = memo(function DeviceNode({ id, getScale }: DeviceNodeProps) {
+export const DeviceNode = memo(function DeviceNode({ id, getScale, dragAbort }: DeviceNodeProps) {
   const { sim, actions } = useNetLab();
   const node = useSimSelector(sim, (s) => selectDeviceNode(s, id), shallowEqual, [id]);
   const selected = useUi((s) => s.selection?.kind === 'device' && s.selection.id === id);
@@ -60,6 +64,15 @@ export const DeviceNode = memo(function DeviceNode({ id, getScale }: DeviceNodeP
       actions.moveDevice(id, { x: origin.current.x, y: origin.current.y });
     },
   });
+
+  const cancelDrag = drag.cancel;
+  useEffect(() => {
+    if (!dragAbort) return;
+    dragAbort.add(cancelDrag);
+    return () => {
+      dragAbort.delete(cancelDrag);
+    };
+  }, [dragAbort, cancelDrag]);
 
   if (!node) return null;
 

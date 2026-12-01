@@ -92,6 +92,11 @@ function interfaceDetail(v: View, ifc: InterfaceConfig): string[] {
   if (ifc.kind === 'loopback') out.push('  Encapsulation LOOPBACK, loopback not set');
   else if (ifc.kind === 'subinterface') out.push(ifc.dot1q ? `  Encapsulation 802.1Q Virtual LAN, Vlan ID  ${ifc.dot1q.vlan}.` : '  Encapsulation ARPA, loopback not set');
   else out.push('  Encapsulation ARPA, loopback not set');
+  // Subinterfaces list the ARP line before the keepalive and have no counters of their own.
+  if (ifc.kind === 'subinterface') {
+    out.push('  ARP type: ARPA, ARP Timeout 04:00:00', '  Keepalive set (10 sec)', '  Last clearing of "show interface" counters never');
+    return out;
+  }
   if (ifc.kind !== 'svi') out.push('  Keepalive set (10 sec)');
 
   if (ifc.kind === 'physical') {
@@ -102,10 +107,6 @@ function interfaceDetail(v: View, ifc: InterfaceConfig): string[] {
     else out.push(`  ${duplex}-duplex, ${rate === 'Auto' ? 'Auto-speed' : `${rate}Mb/s`}, media type is ${mediaType(spec)}`);
   }
   if (ifc.kind !== 'loopback') out.push('  ARP type: ARPA, ARP Timeout 04:00:00');
-  if (ifc.kind === 'subinterface') {
-    out.push('  Last clearing of "show interface" counters never');
-    return out;
-  }
   const c = port?.counters ?? { rxFrames: 0, txFrames: 0, rxBytes: 0, txBytes: 0, drops: 0, errors: 0 };
   out.push(`  Last input ${ago(now, port?.lastRxAt ?? 0)}, output ${ago(now, port?.lastTxAt ?? 0)}, output hang never`);
   out.push('  Last clearing of "show interface" counters never');

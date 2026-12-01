@@ -373,6 +373,7 @@
 
 /* Reduced motion: the link flashes in the protocol colour instead of a travelling shape. */
 .flash {
+  fill: none;
   stroke: var(--packet-color);
   stroke-width: calc(var(--net-stroke-bold) * 2);
   stroke-linecap: round;

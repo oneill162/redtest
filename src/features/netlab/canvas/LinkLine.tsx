@@ -2,9 +2,9 @@ import { memo, type KeyboardEvent } from 'react';
 import type { LinkId } from '@/sim/types';
 import { ledKey, useNetLab, useUi } from '../state/context';
 import { CABLE_SHORT, LINK_STATE_LABEL } from '../state/messages';
-import { deepEqual, selectLink, type LinkEndView, type LinkVisualState } from '../state/selectors';
+import { deepEqual, selectLink, selectLinkBend, type LinkEndView, type LinkVisualState } from '../state/selectors';
 import { useSimSelector } from '../state/simStore';
-import { LED_RADIUS, linkGeometry, type Point } from './geometry';
+import { LED_RADIUS, linkGeometry, linkPath, type Point } from './geometry';
 import styles from './Canvas.module.css';
 
 export interface LinkLineProps {
@@ -26,9 +26,12 @@ export const LinkLine = memo(function LinkLine({ id, index, count, orientation, 
   const view = useSimSelector(sim, (s) => selectLink(s, id, { revealFaults }), deepEqual, [id, revealFaults]);
   const selected = useUi((s) => (s.selection?.kind === 'link' && s.selection.id === id) || (s.selection?.kind === 'device' && view !== null && (s.selection.id === view.a.deviceId || s.selection.id === view.b.deviceId)));
   const linkSelected = useUi((s) => s.selection?.kind === 'link' && s.selection.id === id);
+  // A cable whose straight path runs through another device curves around it.
+  const bend = useSimSelector(sim, (s) => selectLinkBend(s, id), Object.is, [id]);
   if (!view) return null;
 
-  const g = linkGeometry({ x: view.a.x, y: view.a.y }, { x: view.b.x, y: view.b.y }, { index, count, orientation });
+  const g = linkGeometry({ x: view.a.x, y: view.a.y }, { x: view.b.x, y: view.b.y }, { index, count, orientation, bend });
+  const curve = g.control ? linkPath(g) : null;
   const showLabels = (detailed || selected) && g.length > 40;
   const badge = view.state === 'up' ? null : BADGE[view.state];
   const badgeWidth = badge && badge.length > 1 ? 26 : 16;
@@ -71,9 +74,19 @@ export const LinkLine = memo(function LinkLine({ id, index, count, orientation, 
       }}
       onKeyDown={onKeyDown}
     >
-      <line className={styles.linkHalo} x1={g.a.x} y1={g.a.y} x2={g.b.x} y2={g.b.y} />
-      <line className={styles.linkLine} x1={g.a.x} y1={g.a.y} x2={g.b.x} y2={g.b.y} />
-      <line className={styles.linkHit} x1={g.a.x} y1={g.a.y} x2={g.b.x} y2={g.b.y} />
+      {curve ? (
+        <>
+          <path className={styles.linkHalo} d={curve} />
+          <path className={styles.linkLine} d={curve} />
+          <path className={styles.linkHit} d={curve} />
+        </>
+      ) : (
+        <>
+          <line className={styles.linkHalo} x1={g.a.x} y1={g.a.y} x2={g.b.x} y2={g.b.y} />
+          <line className={styles.linkLine} x1={g.a.x} y1={g.a.y} x2={g.b.x} y2={g.b.y} />
+          <line className={styles.linkHit} x1={g.a.x} y1={g.a.y} x2={g.b.x} y2={g.b.y} />
+        </>
+      )}
       {view.cable === 'copper-crossover' && g.length > 30 && (
         <path
           className={styles.crossMark}
