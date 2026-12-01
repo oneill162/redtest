@@ -59,6 +59,12 @@ export interface ShellSession {
   readonly instantHelp?: boolean;
   /** Ctrl+C while a command is running. */
   interrupt?(): void;
+  /**
+   * True once the session has ended for good (logout/exit on a remote line, connection lost, device
+   * powered off under a remote login). Whoever hosts the session (a proxying ssh/telnet client, the
+   * terminal) checks it after each `execute` and detaches. Sessions that never end may omit it.
+   */
+  readonly closed?: boolean;
   /** Subscribe to prompt changes that happen outside `execute` (e.g. hostname changed elsewhere). */
   onPromptChange?(listener: () => void): () => void;
   dispose?(): void;
